@@ -79,6 +79,16 @@
   .badge{display:inline-block;border-radius:999px;padding:3px 9px;font-weight:600;font-size:12px;color:#0f172a;white-space:nowrap}
   .late{color:#fca5a5;font-weight:600}
   .ebtn{border:1px solid var(--line);background:var(--card2);color:var(--text);border-radius:8px;padding:4px 8px;cursor:pointer;font-size:12px}
+  .thsel{display:block;margin:6px auto 0;width:auto;max-width:170px;padding:3px 6px;font-size:12px;font-weight:400;
+     border-radius:6px;border:1px solid #fff;background:#fff;color:#17365D;cursor:pointer}
+  #impDlg{width:min(820px,96vw)}
+  .implist{max-height:55vh;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-top:10px}
+  .implist h4{margin:0;padding:8px 10px;background:var(--card2);font-size:13px;position:sticky;top:0}
+  .improw{display:flex;gap:10px;align-items:flex-start;padding:7px 10px;border-top:1px solid var(--line);font-size:13px;cursor:pointer}
+  .improw input{width:auto;margin-top:2px}
+  .improw small{color:var(--muted)}
+  .tag{font-size:11px;border-radius:999px;padding:1px 7px;margin-left:6px;color:#0f172a;font-weight:600}
+  .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
   @media (max-width:520px){.stats{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
@@ -151,6 +161,21 @@
   </form>
   <datalist id="deptList"><option>Engineering</option><option>Operations</option><option>Design</option></datalist>
   <datalist id="drafterList"></datalist>
+</dialog>
+
+<dialog id="impDlg">
+  <h3 style="margin:0 0 4px">Import preview</h3>
+  <div class="sub" id="impInfo"></div>
+  <div class="quick">
+    <button type="button" class="btn" id="impNewOnly">Only new tasks</button>
+    <button type="button" class="btn" id="impAll">New + update overlapping</button>
+    <button type="button" class="btn" id="impNone">Untick all</button>
+  </div>
+  <div class="implist" id="impList"></div>
+  <div class="actions" style="justify-content:flex-end;margin-top:14px">
+    <button type="button" class="btn" id="impCancel">Cancel</button>
+    <button type="button" class="btn primary" id="impGo">Import ticked</button>
+  </div>
 </dialog>
 
 <script type="module">
@@ -260,7 +285,21 @@ function render() {
     .sort((a, b) => (liveStatus(a) === "Completed") - (liveStatus(b) === "Completed"));
 
   const wrap = el("div", "tablewrap"), table = el("table", "grid"), thead = el("thead"), hr = el("tr");
-  HEAD.forEach((h, i) => { const th = el("th", WIDE[KEYS[i]] || "", h); hr.append(th); });
+  HEAD.forEach((h, i) => {
+    const th = el("th", WIDE[KEYS[i]] || "", h);
+    if (KEYS[i] === "drafter") {
+      const sel = el("select", "thsel"); sel.title = "Filter by drafter";
+      const names = [...new Set(tasks.map(drafterOf))].sort((a, b) => a.localeCompare(b));
+      for (const n of ["All", ...names]) {
+        const o = el("option", "", n === "All" ? "All" : `${n} (${tasks.filter(x => drafterOf(x) === n).length})`);
+        o.value = n; sel.append(o);
+      }
+      sel.value = drafterFilter;
+      sel.onchange = () => { drafterFilter = sel.value; render(); };
+      th.append(sel);
+    }
+    hr.append(th);
+  });
   if (isAdmin) hr.append(el("th", "", "Edit"));
   thead.append(hr);
   const tbody = el("tbody");
@@ -350,31 +389,75 @@ function parseReport(text) {
   return d;
 }
 $("importBtn").onclick = () => $("importFile").click();
+let IMP = [];   // rows waiting in the preview
 $("importFile").onchange = async (e) => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
   let d;
   try { d = parseReport(await f.text()); } catch (err) { return alert("Could not read this file: " + err.message); }
-  if (!confirm(`Import ${d.tasks.length} tasks from "${f.name}"?\n\nExisting tasks are updated, new ones added. Nothing is deleted.`)) return;
+  const existing = Object.fromEntries(tasks.map(t => [t.id, t]));
+  const seen = new Set(); IMP = [];
+  for (const t of d.tasks) {
+    const id = docId(t);
+    if (seen.has(id)) continue;            // same task twice inside one report → keep the first
+    seen.add(id);
+    const old = existing[id];
+    const changed = old ? KEYS.filter(k => !blank(t[k]) && String(t[k]) !== String(old[k] ?? "")) : [];
+    IMP.push({ id, t, old, changed, kind: !old ? "new" : (changed.length ? "changed" : "same") });
+  }
+  IMP.forEach(r => r.on = r.kind === "new");   // default: only new tasks are ticked
+  IMP.file = f.name; IMP.period = d.periodEnd || "";
+  drawImport(); $("impDlg").showModal();
+};
+function drawImport() {
+  const n = k => IMP.filter(r => r.kind === k).length;
+  $("impInfo").textContent = `${IMP.file} — ${n("new")} new · ${n("changed")} already in list (with changes) · ${n("same")} already in list (no change)`;
+  const box = $("impList"); box.replaceChildren();
+  const groups = [["new", "New tasks", "var(--done)"], ["changed", "Already in list — report has different info", "var(--prog)"], ["same", "Already in list — nothing new", "var(--unc)"]];
+  for (const [k, title, color] of groups) {
+    const rows = IMP.filter(r => r.kind === k); if (!rows.length) continue;
+    box.append(el("h4", "", `${title} (${rows.length})`));
+    for (const r of rows) {
+      const lab = el("label", "improw"), cb = el("input"); cb.type = "checkbox"; cb.checked = r.on;
+      cb.onchange = () => { r.on = cb.checked; };
+      const txt = el("div"); txt.append(el("b", "", r.t.project + " — " + r.t.item));
+      const tag = el("span", "tag", k === "new" ? "NEW" : k === "changed" ? "OVERLAP" : "SAME"); tag.style.background = color; txt.append(tag);
+      const det = k === "changed" ? "Different: " + r.changed.map(c => COLS.find(x => x[0] === c)[1] + " (" + (blank(r.old[c]) ? "Unclear" : r.old[c]) + " → " + r.t[c] + ")").join("; ")
+        : "Drafter: " + (blank(r.t.drafter) ? "Unclear" : r.t.drafter) + " · Requested out: " + (blank(r.t.requestedOut) ? "Unclear" : r.t.requestedOut);
+      txt.append(el("br"), el("small", "", det));
+      lab.append(cb, txt); box.append(lab);
+    }
+  }
+  if (!IMP.length) box.append(el("div", "msg", "No tasks in this file."));
+}
+$("impNewOnly").onclick = () => { IMP.forEach(r => r.on = r.kind === "new"); drawImport(); };
+$("impAll").onclick = () => { IMP.forEach(r => r.on = r.kind !== "same"); drawImport(); };
+$("impNone").onclick = () => { IMP.forEach(r => r.on = false); drawImport(); };
+$("impCancel").onclick = () => $("impDlg").close();
+$("impGo").onclick = async () => {
+  const pick = IMP.filter(r => r.on);
+  if (!pick.length) return alert("Nothing ticked.");
+  $("impGo").disabled = true;
   try {
-    const existing = {}; (await getDocs(tasksCol)).forEach(s => existing[s.id] = s.data());
     let added = 0, updated = 0; const writes = [];
-    for (const t of d.tasks) {
-      const id = docId(t), old = existing[id], out = {};
+    for (const { id, t, old } of pick) {
+      const out = {};
       for (const k of KEYS) {
         const nv = t[k];
-        out[k] = (blank(nv) && old && !blank(old[k])) ? old[k] : (blank(nv) ? "Unclear" : String(nv));  // keep what you already filled in
+        out[k] = (blank(nv) && old && !blank(old[k])) ? old[k] : (blank(nv) ? "Unclear" : String(nv));   // keep what you already filled in
       }
-      if (old && isDone(old.status) && !isDone(out.status)) { out.status = old.status; out.completionDate = old.completionDate || out.completionDate; } // never re-open a closed task
+      if (old && isDone(old.status) && !isDone(out.status)) { out.status = old.status; out.completionDate = old.completionDate || out.completionDate; }   // never re-open a closed task
       old ? updated++ : added++;
-      writes.push([doc(db, "tasks", id), { ...out, updatedAt: serverTimestamp(), lastReport: d.periodEnd || f.name }]);
+      writes.push([doc(db, "tasks", id), { ...out, updatedAt: serverTimestamp(), lastReport: IMP.period || IMP.file }]);
     }
     for (let i = 0; i < writes.length; i += 400) {
       const b = writeBatch(db);
       writes.slice(i, i + 400).forEach(([ref, data]) => b.set(ref, data, { merge: true }));
       await b.commit();
     }
-    alert(`Imported: ${added} new, ${updated} updated.`);
+    $("impDlg").close();
+    alert(`Imported: ${added} new, ${updated} updated. Skipped: ${IMP.length - pick.length}.`);
   } catch (err) { alertErr(err); }
+  $("impGo").disabled = false;
 };
 
 // ---------- Export to Excel (the 16 columns) ----------
