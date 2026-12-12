@@ -82,6 +82,8 @@
   .xbtn{margin-left:6px;color:#fca5a5;border-color:#7f1d1d}
   #undoBar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:20;background:#334155;color:var(--text);border-radius:12px;padding:8px 10px 8px 14px;display:flex;gap:12px;align-items:center;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.5);max-width:92vw}
   #undoBar[hidden]{display:none}
+  th.sortable{cursor:pointer;user-select:none}
+  th.sortable:hover{background:#2F5597}
   .thsel{display:block;margin:6px auto 0;width:auto;max-width:170px;padding:3px 6px;font-size:12px;font-weight:400;
      border-radius:6px;border:1px solid #fff;background:#fff;color:#17365D;cursor:pointer}
   #impDlg{width:min(820px,96vw)}
@@ -239,6 +241,7 @@ const MON = {Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,
 
 let tasks = [], isAdmin = false, editingId = null, drafterFilter = "All";
 let inbox = [], approvingId = null, stopInbox = null;
+let statusFilter = "All", sortKey = null, sortDir = 1;   // sortDir 1 = oldest first, -1 = newest first
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -299,13 +302,42 @@ function render() {
   const list = $("list"); list.replaceChildren();
   renderChips();
   const order = Object.fromEntries(SECTIONS.map((s, i) => [s.key, i]));
-  const items = sortTasks(tasks.filter(t => (drafterFilter === "All" || drafterOf(t) === drafterFilter)
+  let items = sortTasks(tasks.filter(t => (drafterFilter === "All" || drafterOf(t) === drafterFilter)
+      && (statusFilter === "All" || liveStatus(t) === statusFilter)
       && (!q || KEYS.some(k => String(t[k] || "").toLowerCase().includes(q)))))
     .sort((a, b) => (liveStatus(a) === "Completed") - (liveStatus(b) === "Completed"));
+  if (sortKey) items = items.slice().sort((a, b) => {
+    const x = dval(a[sortKey]), y = dval(b[sortKey]);
+    if (x == null && y == null) return 0;
+    if (x == null) return 1; if (y == null) return -1;      // blank dates always at the bottom
+    return (x - y) * sortDir;
+  });
 
   const wrap = el("div", "tablewrap"), table = el("table", "grid"), thead = el("thead"), hr = el("tr");
   HEAD.forEach((h, i) => {
     const th = el("th", WIDE[KEYS[i]] || "", h);
+    if (DATE_KEYS.includes(KEYS[i])) {
+      const k = KEYS[i];
+      th.classList.add("sortable");
+      th.title = "Click to sort: oldest first → newest first → normal";
+      th.textContent = h + (sortKey === k ? (sortDir === 1 ? " ▲" : " ▼") : " ⇅");
+      th.onclick = () => {
+        if (sortKey !== k) { sortKey = k; sortDir = 1; }
+        else if (sortDir === 1) sortDir = -1;
+        else sortKey = null;
+        render();
+      };
+    }
+    if (KEYS[i] === "status") {
+      const sel = el("select", "thsel"); sel.title = "Filter by status";
+      for (const st of ["All", ...SECTIONS.map(x => x.key)]) {
+        const n = st === "All" ? tasks.length : tasks.filter(x => liveStatus(x) === st).length;
+        const o = el("option", "", `${st} (${n})`); o.value = st; sel.append(o);
+      }
+      sel.value = statusFilter;
+      sel.onchange = () => { statusFilter = sel.value; render(); };
+      th.append(sel);
+    }
     if (KEYS[i] === "drafter") {
       const sel = el("select", "thsel"); sel.title = "Filter by drafter";
       const names = [...new Set(tasks.map(drafterOf))].sort((a, b) => a.localeCompare(b));
@@ -323,7 +355,7 @@ function render() {
   thead.append(hr);
   const tbody = el("tbody");
   if (!items.length) {
-    const tr = el("tr"), td = el("td", "msg", q ? "No match" : (isAdmin ? "No tasks yet — tap 📥 Import to load a report, or + to add one." : "No tasks yet."));
+    const tr = el("tr"), td = el("td", "msg", (q || statusFilter !== "All") ? "No match" : (isAdmin ? "No tasks yet — tap 📥 Import to load a report, or + to add one." : "No tasks yet."));
     td.colSpan = KEYS.length + (isAdmin ? 1 : 0); tr.append(td); tbody.append(tr);
   }
   for (const t of items) {
