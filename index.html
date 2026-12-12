@@ -80,6 +80,8 @@
   .late{color:#fca5a5;font-weight:600}
   .ebtn{border:1px solid var(--line);background:var(--card2);color:var(--text);border-radius:8px;padding:4px 8px;cursor:pointer;font-size:12px}
   .xbtn{margin-left:6px;color:#fca5a5;border-color:#7f1d1d}
+  #undoBar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:20;background:#334155;color:var(--text);border-radius:12px;padding:8px 10px 8px 14px;display:flex;gap:12px;align-items:center;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.5);max-width:92vw}
+  #undoBar[hidden]{display:none}
   .thsel{display:block;margin:6px auto 0;width:auto;max-width:170px;padding:3px 6px;font-size:12px;font-weight:400;
      border-radius:6px;border:1px solid #fff;background:#fff;color:#17365D;cursor:pointer}
   #impDlg{width:min(820px,96vw)}
@@ -331,8 +333,8 @@ function render() {
       b.onclick = () => openForm(t);
       x.title = "Delete this task";
       x.onclick = async () => {
-        if (!confirm("Delete this task?\n\n" + (t.project || "") + " — " + (t.item || ""))) return;
-        try { await deleteDoc(doc(db, "tasks", t.id)); } catch (err) { alertErr(err); }
+        const { id, ...saved } = t;
+        try { await deleteDoc(doc(db, "tasks", id)); showUndo(id, saved); } catch (err) { alertErr(err); }
       };
       td.append(b, x); tr.append(td);
     }
@@ -353,6 +355,17 @@ function render() {
   table.append(thead, tbody); wrap.append(table); list.append(wrap);
 }
 
+// Small "Deleted · Undo" bar after the ✖ button (no confirm box)
+let undoTimer = null;
+function showUndo(id, data) {
+  let bar = $("undoBar");
+  if (!bar) { bar = el("div"); bar.id = "undoBar"; document.body.append(bar); }
+  bar.replaceChildren(el("span", "", "🗑 Deleted: " + (data.project || "") + " — " + (data.item || "")));
+  const u = el("button", "btn", "↩ Undo");
+  u.onclick = async () => { bar.hidden = true; try { await setDoc(doc(db, "tasks", id), data); } catch (err) { alertErr(err); } };
+  bar.append(u); bar.hidden = false;
+  clearTimeout(undoTimer); undoTimer = setTimeout(() => { bar.hidden = true; }, 8000);
+}
 function alertErr(err) {
   console.error(err);
   alert(err.code === "permission-denied"
