@@ -89,6 +89,11 @@
   .improw small{color:var(--muted)}
   .tag{font-size:11px;border-radius:999px;padding:1px 7px;margin-left:6px;color:#0f172a;font-weight:600}
   .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  #inbDlg{width:min(820px,96vw)}
+  .inbrow{border-top:1px solid var(--line);padding:10px;font-size:13px}
+  .inbrow b{font-size:14px}
+  .inbrow small{color:var(--muted);display:block;margin-top:3px;word-break:break-word}
+  .nbadge{background:var(--over);color:#fff;border-radius:999px;padding:0 7px;font-size:12px;margin-left:4px;font-weight:700}
   @media (max-width:520px){.stats{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
@@ -100,6 +105,7 @@
       <div class="sub" id="updated">Connecting…</div>
     </div>
     <div class="tbtns">
+      <button class="btn admin" id="inboxBtn" title="Tasks read from your email by Power Automate">📨 Inbox<span class="nbadge" id="inbCount" hidden></span></button>
       <button class="btn admin" id="importBtn" title="Import a Drafting Task Report (.html)">📥 Import</button>
       <button class="btn" id="exportBtn" title="Download as Excel">⬇ Excel</button>
       <button class="btn" id="authBtn">Admin login</button>
@@ -159,7 +165,7 @@
       <button type="submit" class="btn primary" id="saveBtn">Save</button>
     </div>
   </form>
-  <datalist id="deptList"><option>Engineering</option><option>Operations</option><option>Design</option></datalist>
+  <datalist id="deptList"><option>Design</option><option>Tender</option><option>Operation</option><option>Engineering</option><option>Operations</option></datalist>
   <datalist id="drafterList"></datalist>
 </dialog>
 
@@ -175,6 +181,15 @@
   <div class="actions" style="justify-content:flex-end;margin-top:14px">
     <button type="button" class="btn" id="impCancel">Cancel</button>
     <button type="button" class="btn primary" id="impGo">Import ticked</button>
+  </div>
+</dialog>
+
+<dialog id="inbDlg">
+  <h3 style="margin:0 0 4px">📨 Inbox — from email</h3>
+  <div class="sub">Tasks the email robot found. ✔ Approve opens the form so you can check and add Drafter / dates, then saves it to the list. ✖ Reject removes it.</div>
+  <div class="implist" id="inbList"></div>
+  <div class="actions" style="justify-content:flex-end;margin-top:14px">
+    <button type="button" class="btn" id="inbClose">Close</button>
   </div>
 </dialog>
 
@@ -220,6 +235,7 @@ const SECTIONS = [
 const MON = {Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11}, MN = Object.keys(MON);
 
 let tasks = [], isAdmin = false, editingId = null, drafterFilter = "All";
+let inbox = [], approvingId = null, stopInbox = null;
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -341,17 +357,18 @@ async function saveChange(id, data) {
   catch (err) { alertErr(err); }
 }
 
-function openForm(t) {
-  editingId = t ? t.id : null;
-  $("dlgTitle").textContent = t ? "Edit task" : "Add task";
-  $("delBtn").style.visibility = t ? "visible" : "hidden";
+function openForm(t, fromInbox) {
+  approvingId = fromInbox || null;
+  editingId = t && !fromInbox ? t.id : null;
+  $("dlgTitle").textContent = fromInbox ? "Approve task from email" : (t ? "Edit task" : "Add task");
+  $("delBtn").style.visibility = t && !fromInbox ? "visible" : "hidden";
   for (const k of KEYS) {
     const f = $("f-" + k), v = t ? t[k] : "";
     if (DATE_KEYS.includes(k)) f.value = toISO(v);
     else if (f.tagName === "SELECT") f.value = blank(v) ? (k === "status" ? "In Progress" : "New") : v;
     else f.value = blank(v) ? "" : v;
   }
-  if (!t) $("f-dateIn").value = toISO(fromISOToday());
+  if (!t || blank(t.dateIn)) $("f-dateIn").value = toISO(fromISOToday());
   $("dlg").showModal();
 }
 function fromISOToday() { const d = new Date(); return String(d.getDate()).padStart(2,"0") + "-" + MN[d.getMonth()] + "-" + d.getFullYear(); }
@@ -367,12 +384,22 @@ $("form").addEventListener("submit", async (e) => {
   if (isDone(data.status) && blank(data.completionDate)) data.completionDate = fromISOToday();
   $("saveBtn").disabled = true;
   try {
-    await setDoc(doc(db, "tasks", editingId || docId(data)), { ...data, updatedAt: serverTimestamp() }, { merge: true });
+    const ref = doc(db, "tasks", editingId || docId(data));
+    if (approvingId) {
+      if (tasks.some(x => x.id === ref.id) && !confirm("A task with the same Project Code + Item is already in the list. Update it with this one?")) { $("saveBtn").disabled = false; return; }
+      const b = writeBatch(db);
+      b.set(ref, { ...data, updatedAt: serverTimestamp(), source: "email" }, { merge: true });
+      b.delete(doc(db, "inbox", approvingId));
+      await b.commit();
+      approvingId = null;
+    } else {
+      await setDoc(ref, { ...data, updatedAt: serverTimestamp() }, { merge: true });
+    }
     $("dlg").close();
   } catch (err) { alertErr(err); }
   $("saveBtn").disabled = false;
 });
-$("cancelBtn").onclick = () => $("dlg").close();
+$("cancelBtn").onclick = () => { approvingId = null; $("dlg").close(); };
 $("delBtn").onclick = async () => {
   if (!editingId || !confirm("Delete this task?")) return;
   try { await deleteDoc(doc(db, "tasks", editingId)); $("dlg").close(); } catch (err) { alertErr(err); }
@@ -460,6 +487,47 @@ $("impGo").onclick = async () => {
   $("impGo").disabled = false;
 };
 
+// ---------- Inbox (tasks found in email by Power Automate) ----------
+function fmtWhen(v) { const d = new Date(v); return isNaN(d) ? (v || "") : d.toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }); }
+function watchInbox(on) {
+  if (stopInbox) { stopInbox(); stopInbox = null; }
+  inbox = []; drawInbox();
+  if (!on) return;
+  stopInbox = onSnapshot(collection(db, "inbox"), (snap) => {
+    inbox = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => String(b.receivedAt || "").localeCompare(String(a.receivedAt || "")));
+    drawInbox();
+  }, (err) => console.error("inbox", err));
+}
+function drawInbox() {
+  const c = $("inbCount"); c.textContent = inbox.length; c.hidden = !inbox.length;
+  const box = $("inbList"); box.replaceChildren();
+  if (!inbox.length) { box.append(el("div", "msg", "Inbox is empty 🎉")); return; }
+  for (const r of inbox) {
+    const row = el("div", "inbrow");
+    row.append(el("b", "", (blank(r.project) ? "(no project code)" : r.project) + " — " + (blank(r.item) ? (r.msg || "(no item)") : r.item)));
+    const bits = [["Dept", r.department], ["PIC", r.pic], ["PM", r.pm], ["Date in", r.dateIn], ["Requested out", r.requestedOut], ["Dwg", r.totalDwg], ["Type", r.type]]
+      .filter(x => !blank(x[1])).map(x => x[0] + ": " + x[1]).join(" · ");
+    if (bits) row.append(el("small", "", bits));
+    if (!blank(r.remark)) row.append(el("small", "", "Remark: " + r.remark));
+    if (r.emailSubject || r.emailFrom) row.append(el("small", "", "✉ " + (r.emailSubject || "") + (r.emailFrom ? " — " + r.emailFrom : "") + (r.receivedAt ? " · " + fmtWhen(r.receivedAt) : "")));
+    const act = el("div", "actions"), ok = el("button", "btn primary", "✔ Approve"), no = el("button", "btn danger", "✖ Reject");
+    ok.onclick = () => {
+      const t = {};
+      for (const k of KEYS) t[k] = r[k] || "";
+      t.status = "In Progress";
+      $("inbDlg").close(); openForm(t, r.id);
+    };
+    no.onclick = async () => {
+      if (!confirm("Remove this from the inbox?")) return;
+      try { await deleteDoc(doc(db, "inbox", r.id)); } catch (err) { alertErr(err); }
+    };
+    act.append(ok, no); row.append(act); box.append(row);
+  }
+}
+$("inboxBtn").onclick = () => { drawInbox(); $("inbDlg").showModal(); };
+$("inbClose").onclick = () => $("inbDlg").close();
+
 // ---------- Export to Excel (the 16 columns) ----------
 $("exportBtn").onclick = () => {
   const rows = sortTasks(tasks.filter(t => drafterFilter === "All" || drafterOf(t) === drafterFilter));
@@ -491,6 +559,7 @@ onAuthStateChanged(auth, (user) => {
   document.body.classList.toggle("is-admin", isAdmin);
   $("authBtn").textContent = user ? "Logout" : "Admin login";
   $("fab").style.display = isAdmin ? "block" : "none";
+  watchInbox(isAdmin);
   if (user && !isAdmin) alert("Signed in as " + user.email + " — view only. Editing needs " + ADMIN_EMAIL + ".");
   render();
 });
