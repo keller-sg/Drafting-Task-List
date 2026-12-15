@@ -99,10 +99,18 @@
   .inbrow b{font-size:14px}
   .inbrow small{color:var(--muted);display:block;margin-top:3px;word-break:break-word}
   .nbadge{background:var(--over);color:#fff;border-radius:999px;padding:0 7px;font-size:12px;margin-left:4px;font-weight:700}
+  #gate{max-width:420px;margin:40px auto;background:var(--card);border-radius:16px;padding:22px}
+  #gate h2{margin:0 0 6px;font-size:18px}
+  #gate .note{font-size:13px;color:var(--muted);margin:10px 0 0;line-height:1.45}
+  #gate .note.ok{color:var(--done)} #gate .note.bad{color:#fca5a5}
+  #gate .gbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  #gate .link{background:none;border:none;color:var(--accent);cursor:pointer;font-size:13px;padding:0;margin-top:10px}
+  body.locked main, body.locked .admin, body.locked #exportBtn{display:none !important}
+  body:not(.locked) #gate{display:none}
   @media (max-width:520px){.stats{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
-<body>
+<body class="locked">
 <header>
   <div class="top">
     <div>
@@ -118,6 +126,19 @@
   </div>
   <input type="file" id="importFile" accept=".html,.htm,.txt,.json" hidden>
 </header>
+
+<div id="gate">
+  <h2>🔒 Keller staff only</h2>
+  <div class="sub">Sign in with your Keller email to view the Drafting Task List.</div>
+  <label>Keller email</label><input id="g-email" type="email" placeholder="name@keller.com" autocomplete="username">
+  <label>Password</label><input id="g-pass" type="password" placeholder="At least 6 characters" autocomplete="current-password">
+  <div class="gbtns">
+    <button class="btn primary" id="g-login">Sign in</button>
+    <button class="btn" id="g-new">First time? Create account</button>
+  </div>
+  <button class="link" id="g-forgot">Forgot password?</button>
+  <div class="note" id="g-msg"></div>
+</div>
 
 <main>
   <input class="search" id="search" placeholder="🔍 Search project, item, PIC, drafter, PM, remark…">
@@ -202,7 +223,8 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, collection, onSnapshot, setDoc, deleteDoc, doc, getDocs, serverTimestamp, writeBatch }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut, onAuthStateChanged }
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut, onAuthStateChanged,
+  createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 const firebaseConfig = {
@@ -214,6 +236,7 @@ const firebaseConfig = {
   appId: "1:524346583466:web:42d177bda06b223270e3d3"
 };
 const ADMIN_EMAIL = "azlan5075@gmail.com";   // must match firestore.rules
+const ALLOWED_DOMAINS = ["keller.com"];     // only these email domains can view — must match firestore.rules
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
@@ -593,26 +616,81 @@ $("exportBtn").onclick = () => {
 };
 
 // ---------- Live data — everyone can read ----------
-const loadTimer = setTimeout(() => { if (!tasks.length) $("updated").textContent = "Still connecting… check your internet"; }, 10000);
-onSnapshot(tasksCol, (snap) => {
-  clearTimeout(loadTimer);
-  tasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-  $("updated").textContent = "Live · last checked " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  render();
-}, (err) => {
-  clearTimeout(loadTimer); console.error(err);
-  $("list").replaceChildren(el("div", "msg err", "Cannot load tasks: " + (err.code || err.message)));
-  $("updated").textContent = "Offline";
-});
+let stopTasks = null;
+function watchTasks(on) {
+  if (stopTasks) { stopTasks(); stopTasks = null; }
+  if (!on) { tasks = []; return; }
+  $("updated").textContent = "Connecting…";
+  stopTasks = onSnapshot(tasksCol, (snap) => {
+    tasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    $("updated").textContent = "Live · last checked " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    render();
+  }, (err) => {
+    console.error(err);
+    $("list").replaceChildren(el("div", "msg err", "Cannot load tasks: " + (err.code || err.message)));
+    $("updated").textContent = "Offline";
+  });
+}
+
+// ---------- Keller staff login (email + password, email must be verified) ----------
+const isKellerEmail = e => ALLOWED_DOMAINS.some(d => String(e || "").toLowerCase().endsWith("@" + d));
+function gmsg(text, kind) { const m = $("g-msg"); m.textContent = text; m.className = "note " + (kind || ""); }
+function gateInput() {
+  const email = $("g-email").value.trim().toLowerCase(), pass = $("g-pass").value;
+  if (!isKellerEmail(email)) { gmsg("Please use your Keller email (" + ALLOWED_DOMAINS.map(d => "@" + d).join(" / ") + ").", "bad"); return null; }
+  return { email, pass };
+}
+const niceErr = e => ({
+  "auth/invalid-credential": "Wrong email or password.", "auth/wrong-password": "Wrong email or password.",
+  "auth/user-not-found": "No account yet — click “Create account”.", "auth/email-already-in-use": "Account already exists — just Sign in (or use Forgot password).",
+  "auth/weak-password": "Password must be at least 6 characters.", "auth/too-many-requests": "Too many tries. Wait a few minutes and try again."
+}[e.code] || ("Error: " + (e.message || e)));
+$("g-new").onclick = async () => {
+  const v = gateInput(); if (!v) return;
+  if (v.pass.length < 6) return gmsg("Choose a password of at least 6 characters.", "bad");
+  try {
+    const cred = await createUserWithEmailAndPassword(auth, v.email, v.pass);
+    await sendEmailVerification(cred.user);
+    await signOut(auth);
+    gmsg("✅ Account created. Open your Keller Outlook, click the verification link (check Junk too), then come back and press Sign in.", "ok");
+  } catch (e) { gmsg(niceErr(e), "bad"); }
+};
+$("g-login").onclick = async () => {
+  const v = gateInput(); if (!v) return;
+  try {
+    const cred = await signInWithEmailAndPassword(auth, v.email, v.pass);
+    await cred.user.reload();
+    if (!cred.user.emailVerified) {
+      await sendEmailVerification(cred.user).catch(() => {});
+      await signOut(auth);
+      gmsg("Your email is not verified yet. We sent the link again — check your Keller Outlook (and Junk), click it, then Sign in.", "bad");
+    }
+  } catch (e) { gmsg(niceErr(e), "bad"); }
+};
+$("g-pass").addEventListener("keydown", e => { if (e.key === "Enter") $("g-login").click(); });
+$("g-forgot").onclick = async () => {
+  const email = $("g-email").value.trim().toLowerCase();
+  if (!isKellerEmail(email)) return gmsg("Type your Keller email first, then click Forgot password.", "bad");
+  try { await sendPasswordResetEmail(auth, email); gmsg("Password reset email sent to " + email + " (check Junk too).", "ok"); }
+  catch (e) { gmsg(niceErr(e), "bad"); }
+};
 
 // ---------- Admin login ----------
 onAuthStateChanged(auth, (user) => {
   isAdmin = !!user && user.email === ADMIN_EMAIL;
+  const canView = isAdmin || (!!user && user.emailVerified && isKellerEmail(user.email));
+  document.body.classList.toggle("locked", !canView);
+  watchTasks(canView);
+  if (!canView) $("updated").textContent = "Keller staff only — please sign in";
   document.body.classList.toggle("is-admin", isAdmin);
-  $("authBtn").textContent = user ? "Logout" : "Admin login";
+  $("authBtn").textContent = user && canView ? "Logout" : "Admin login";
+  $("authBtn").title = user ? "Signed in as " + user.email : "Admin sign-in (Google)";
   $("fab").style.display = isAdmin ? "block" : "none";
   watchInbox(isAdmin);
-  if (user && !isAdmin) alert("Signed in as " + user.email + " — view only. Editing needs " + ADMIN_EMAIL + ".");
+  if (user && !canView && user.providerData.some(p => p.providerId === "google.com")) {
+    alert("Signed in as " + user.email + " — this Google account has no access. Keller staff: use your Keller email on the sign-in box.");
+    signOut(auth);
+  }
   render();
 });
 $("authBtn").onclick = async () => {
