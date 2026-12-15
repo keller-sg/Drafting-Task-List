@@ -107,6 +107,11 @@
   #gate .link{background:none;border:none;color:var(--accent);cursor:pointer;font-size:13px;padding:0;margin-top:10px}
   body.locked main, body.locked .admin, body.locked #exportBtn{display:none !important}
   body:not(.locked) #gate{display:none}
+  #pasteZone{margin-top:12px;border:2px dashed var(--line);border-radius:12px;padding:14px;text-align:center;font-size:13px;color:var(--muted);cursor:text;outline:none}
+  #pasteZone:focus{border-color:var(--accent);color:var(--text)}
+  #pasteZone a{color:var(--accent)}
+  #pasteOut{margin-top:8px}
+  #pasteOut .improw{cursor:pointer}
   @media (max-width:520px){.stats{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
@@ -222,6 +227,10 @@
     <div><label>Add email</label><input id="acc-email" type="email" placeholder="name@keller.com"></div>
     <button type="button" class="btn primary" id="acc-add">＋ Add</button>
   </div>
+  <div id="pasteZone" tabindex="0">📋 Paste here (<b>Ctrl+V</b>) a screenshot of an email's To / Cc — or the copied text.<br>
+    <small>Only <b>@keller.com</b> addresses are picked up. <a href="#" id="pastePick">Or choose an image file</a></small></div>
+  <input type="file" id="pasteFile" accept="image/*" hidden>
+  <div id="pasteOut"></div>
   <div class="implist" id="accList"></div>
   <div class="actions" style="justify-content:flex-end;margin-top:14px">
     <button type="button" class="btn" id="accClose">Close</button>
@@ -643,7 +652,71 @@ $("acc-add").onclick = async () => {
   } catch (err) { alertErr(err); }
 };
 $("acc-email").addEventListener("keydown", e => { if (e.key === "Enter") $("acc-add").click(); });
-$("accessBtn").onclick = () => { drawAccess(); $("accDlg").showModal(); };
+
+// ---- Paste a screenshot (or text) of an email header → pick out the @keller.com addresses ----
+const DOMAIN_RX = /[a-z0-9._%+-]+@keller\.com/gi;
+function emailsFrom(text) {
+  const t = String(text).replace(/\s*@\s*/g, "@")                 // "name @ keller.com" → "name@keller.com"
+    .replace(/@ke[l1I|]{2}er\s*\.\s*c[o0](rn|m)/gi, "@keller.com"); // common OCR slips: ke11er, .corn
+  return [...new Set((t.match(DOMAIN_RX) || []).map(x => x.toLowerCase().replace(/^[._-]+/, "")))];
+}
+let tessLoading = null;
+function loadTesseract() {
+  if (window.Tesseract) return Promise.resolve();
+  return tessLoading ||= new Promise((ok, bad) => {
+    const sc = document.createElement("script");
+    sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+    sc.onload = ok; sc.onerror = () => bad(new Error("Could not load the text reader")); document.head.append(sc);
+  });
+}
+async function prepImage(blob) {     // enlarge, grey, dark text on white → better reading
+  const img = await createImageBitmap(blob), k = 3;
+  const c = document.createElement("canvas"); c.width = img.width * k; c.height = img.height * k;
+  const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(img, 0, 0, c.width, c.height);
+  const d = g.getImageData(0, 0, c.width, c.height), px = d.data; let sum = 0;
+  for (let i = 0; i < px.length; i += 4) { const y = 0.299*px[i] + 0.587*px[i+1] + 0.114*px[i+2]; px[i] = px[i+1] = px[i+2] = y; sum += y; }
+  if (sum / (px.length / 4) < 128) for (let i = 0; i < px.length; i += 4) px[i] = px[i+1] = px[i+2] = 255 - px[i];
+  g.putImageData(d, 0, 0);
+  return new Promise(r => c.toBlob(r, "image/png"));
+}
+function showFound(list, note) {
+  const out = $("pasteOut"); out.replaceChildren();
+  if (!list.length) { out.append(el("div", "note bad", note || "No @keller.com email found. Try a clearer / bigger screenshot.")); return; }
+  const box = el("div", "implist"); box.style.marginTop = "0";
+  box.append(el("h4", "", `Found ${list.length} — untick any that are wrong`));
+  const picks = list.map(em => {
+    const lab = el("label", "improw"), cb = el("input"); cb.type = "checkbox";
+    const has = access.includes(em); cb.checked = !has;
+    const txt = el("div", "", em); if (has) txt.append(el("small", "", "  (already has access)"));
+    lab.append(cb, txt); box.append(lab); return [em, cb];
+  });
+  const go = el("button", "btn primary", "＋ Add ticked"); go.style.marginTop = "8px";
+  go.onclick = async () => {
+    const add = picks.filter(([, cb]) => cb.checked).map(([em]) => em);
+    if (!add.length) return alert("Nothing ticked.");
+    try { const b = writeBatch(db); add.forEach(em => b.set(doc(db, "allowed", em), { addedAt: serverTimestamp() })); await b.commit();
+      out.replaceChildren(el("div", "note ok", `✅ Added ${add.length}.`)); } catch (err) { alertErr(err); }
+  };
+  out.append(box, go);
+}
+async function readImage(blob) {
+  $("pasteOut").replaceChildren(el("div", "note", "🔎 Reading the picture… (first time takes a few seconds)"));
+  try {
+    await loadTesseract();
+    const { data } = await Tesseract.recognize(await prepImage(blob), "eng");
+    showFound(emailsFrom(data.text));
+  } catch (err) { showFound([], "Could not read the picture: " + (err.message || err)); }
+}
+$("pasteZone").addEventListener("paste", (e) => {
+  e.preventDefault();
+  const items = [...(e.clipboardData?.items || [])], img = items.find(i => i.type.startsWith("image/"));
+  if (img) return readImage(img.getAsFile());
+  showFound(emailsFrom(e.clipboardData.getData("text/plain")));
+});
+$("pasteZone").onclick = () => $("pasteZone").focus();
+$("pastePick").onclick = (e) => { e.preventDefault(); $("pasteFile").click(); };
+$("pasteFile").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) readImage(f); };
+$("accessBtn").onclick = () => { drawAccess(); $("pasteOut").replaceChildren(); $("accDlg").showModal(); };
 $("accClose").onclick = () => $("accDlg").close();
 
 // ---------- Export to Excel (the 16 columns) ----------
