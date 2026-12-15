@@ -118,6 +118,7 @@
       <div class="sub" id="updated">Connecting…</div>
     </div>
     <div class="tbtns">
+      <button class="btn admin" id="accessBtn" title="Who can view this list">👥 Access</button>
       <button class="btn admin" id="inboxBtn" title="Tasks read from your email by Power Automate">📨 Inbox<span class="nbadge" id="inbCount" hidden></span></button>
       <button class="btn admin" id="importBtn" title="Import a Drafting Task Report (.html)">📥 Import</button>
       <button class="btn" id="exportBtn" title="Download as Excel">⬇ Excel</button>
@@ -128,15 +129,10 @@
 </header>
 
 <div id="gate">
-  <h2>🔒 Keller staff only</h2>
-  <div class="sub">Sign in with your Keller email to view the Drafting Task List.</div>
-  <label>Keller email</label><input id="g-email" type="email" placeholder="name@keller.com" autocomplete="username">
-  <label>Password</label><input id="g-pass" type="password" placeholder="At least 6 characters" autocomplete="current-password">
-  <div class="gbtns">
-    <button class="btn primary" id="g-login">Sign in</button>
-    <button class="btn" id="g-new">First time? Create account</button>
-  </div>
-  <button class="link" id="g-forgot">Forgot password?</button>
+  <h2>🔒 Invited people only</h2>
+  <div class="sub">Type your email. If it is on the access list, the task list opens.</div>
+  <label>Email</label><input id="g-email" type="email" placeholder="name@keller.com" autocomplete="email">
+  <div class="gbtns"><button class="btn primary" id="g-login">View task list</button></div>
   <div class="note" id="g-msg"></div>
 </div>
 
@@ -219,12 +215,25 @@
   </div>
 </dialog>
 
+<dialog id="accDlg">
+  <h3 style="margin:0 0 4px">👥 Who can view this list</h3>
+  <div class="sub">Only these emails can see the task list (after they sign in and verify their email). Removing someone blocks them straight away.</div>
+  <div class="row" style="grid-template-columns:1fr auto;align-items:end">
+    <div><label>Add email</label><input id="acc-email" type="email" placeholder="name@keller.com"></div>
+    <button type="button" class="btn primary" id="acc-add">＋ Add</button>
+  </div>
+  <div class="implist" id="accList"></div>
+  <div class="actions" style="justify-content:flex-end;margin-top:14px">
+    <button type="button" class="btn" id="accClose">Close</button>
+  </div>
+</dialog>
+
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, collection, onSnapshot, setDoc, deleteDoc, doc, getDocs, serverTimestamp, writeBatch }
+import { getFirestore, collection, onSnapshot, setDoc, deleteDoc, doc, getDoc, getDocs, serverTimestamp, writeBatch }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut, onAuthStateChanged,
-  createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail }
+  signInAnonymously }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 const firebaseConfig = {
@@ -236,7 +245,6 @@ const firebaseConfig = {
   appId: "1:524346583466:web:42d177bda06b223270e3d3"
 };
 const ADMIN_EMAIL = "azlan5075@gmail.com";   // must match firestore.rules
-const ALLOWED_DOMAINS = ["keller.com"];     // only these email domains can view — must match firestore.rules
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
@@ -603,6 +611,41 @@ function drawInbox() {
 $("inboxBtn").onclick = () => { drawInbox(); $("inbDlg").showModal(); };
 $("inbClose").onclick = () => $("inbDlg").close();
 
+// ---------- Access list (admin only) ----------
+let access = [], stopAccess = null;
+function watchAccess(on) {
+  if (stopAccess) { stopAccess(); stopAccess = null; }
+  access = []; drawAccess();
+  if (!on) return;
+  stopAccess = onSnapshot(collection(db, "allowed"), (snap) => {
+    access = snap.docs.map(d => d.id).sort(); drawAccess();
+  }, (err) => console.error("allowed", err));
+}
+function drawAccess() {
+  const box = $("accList"); box.replaceChildren();
+  box.append(el("h4", "", `${access.length} people can view`));
+  if (!access.length) box.append(el("div", "msg", "Nobody yet — add emails above."));
+  for (const em of access) {
+    const row = el("div", "improw"); row.style.cursor = "default"; row.style.alignItems = "center";
+    const x = el("button", "ebtn xbtn", "✖"); x.title = "Remove access";
+    x.onclick = async () => { try { await deleteDoc(doc(db, "allowed", em)); } catch (err) { alertErr(err); } };
+    const name = el("div", "", em); name.style.flex = "1";
+    row.append(name, x); box.append(row);
+  }
+}
+$("acc-add").onclick = async () => {
+  const list = $("acc-email").value.toLowerCase().split(/[\s,;]+/).filter(okEmail);
+  if (!list.length) return alert("Type an email (you can paste several, separated by commas).");
+  try {
+    const b = writeBatch(db);
+    list.forEach(em => b.set(doc(db, "allowed", em), { addedAt: serverTimestamp() }));
+    await b.commit(); $("acc-email").value = "";
+  } catch (err) { alertErr(err); }
+};
+$("acc-email").addEventListener("keydown", e => { if (e.key === "Enter") $("acc-add").click(); });
+$("accessBtn").onclick = () => { drawAccess(); $("accDlg").showModal(); };
+$("accClose").onclick = () => $("accDlg").close();
+
 // ---------- Export to Excel (the 16 columns) ----------
 $("exportBtn").onclick = () => {
   const rows = sortTasks(tasks.filter(t => drafterFilter === "All" || drafterOf(t) === drafterFilter));
@@ -632,69 +675,69 @@ function watchTasks(on) {
   });
 }
 
-// ---------- Keller staff login (email + password, email must be verified) ----------
-const isKellerEmail = e => ALLOWED_DOMAINS.some(d => String(e || "").toLowerCase().endsWith("@" + d));
+// ---------- Viewer access: type an email that is on the access list ----------
+const okEmail = e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(e || ""));
 function gmsg(text, kind) { const m = $("g-msg"); m.textContent = text; m.className = "note " + (kind || ""); }
-function gateInput() {
-  const email = $("g-email").value.trim().toLowerCase(), pass = $("g-pass").value;
-  if (!isKellerEmail(email)) { gmsg("Please use your Keller email (" + ALLOWED_DOMAINS.map(d => "@" + d).join(" / ") + ").", "bad"); return null; }
-  return { email, pass };
+let viewerEmail = null;
+async function checkViewer(user) {      // returns the email if this browser already has a valid pass
+  try {
+    const d = await getDoc(doc(db, "sessions", user.uid));
+    if (!d.exists()) return null;
+    await getDocs(tasksCol);              // fails if the email was removed from the list
+    return d.data().email;
+  } catch (e) { return null; }
 }
-const niceErr = e => ({
-  "auth/invalid-credential": "Wrong email or password.", "auth/wrong-password": "Wrong email or password.",
-  "auth/user-not-found": "No account yet — click “Create account”.", "auth/email-already-in-use": "Account already exists — just Sign in (or use Forgot password).",
-  "auth/weak-password": "Password must be at least 6 characters.", "auth/too-many-requests": "Too many tries. Wait a few minutes and try again."
-}[e.code] || ("Error: " + (e.message || e)));
-$("g-new").onclick = async () => {
-  const v = gateInput(); if (!v) return;
-  if (v.pass.length < 6) return gmsg("Choose a password of at least 6 characters.", "bad");
-  try {
-    const cred = await createUserWithEmailAndPassword(auth, v.email, v.pass);
-    await sendEmailVerification(cred.user);
-    await signOut(auth);
-    gmsg("✅ Account created. Open your Keller Outlook, click the verification link (check Junk too), then come back and press Sign in.", "ok");
-  } catch (e) { gmsg(niceErr(e), "bad"); }
-};
 $("g-login").onclick = async () => {
-  const v = gateInput(); if (!v) return;
-  try {
-    const cred = await signInWithEmailAndPassword(auth, v.email, v.pass);
-    await cred.user.reload();
-    if (!cred.user.emailVerified) {
-      await sendEmailVerification(cred.user).catch(() => {});
-      await signOut(auth);
-      gmsg("Your email is not verified yet. We sent the link again — check your Keller Outlook (and Junk), click it, then Sign in.", "bad");
-    }
-  } catch (e) { gmsg(niceErr(e), "bad"); }
-};
-$("g-pass").addEventListener("keydown", e => { if (e.key === "Enter") $("g-login").click(); });
-$("g-forgot").onclick = async () => {
   const email = $("g-email").value.trim().toLowerCase();
-  if (!isKellerEmail(email)) return gmsg("Type your Keller email first, then click Forgot password.", "bad");
-  try { await sendPasswordResetEmail(auth, email); gmsg("Password reset email sent to " + email + " (check Junk too).", "ok"); }
-  catch (e) { gmsg(niceErr(e), "bad"); }
+  if (!okEmail(email)) return gmsg("Please type your email.", "bad");
+  $("g-login").disabled = true; gmsg("Checking…");
+  try {
+    if (!auth.currentUser) await signInAnonymously(auth);
+    await setDoc(doc(db, "sessions", auth.currentUser.uid), { email, at: serverTimestamp() });
+    try { localStorage.setItem("viewerEmail", email); } catch (e) {}
+    viewerEmail = email; gmsg("");
+    openView(email);
+  } catch (e) {
+    gmsg(e.code === "permission-denied" ? "This email is not on the access list. Please ask Azlan to add you." : "Error: " + (e.message || e), "bad");
+  }
+  $("g-login").disabled = false;
 };
+$("g-email").addEventListener("keydown", e => { if (e.key === "Enter") $("g-login").click(); });
+try { $("g-email").value = localStorage.getItem("viewerEmail") || ""; } catch (e) {}
+
+function openView(email) {
+  document.body.classList.remove("locked");
+  watchTasks(true);
+  $("authBtn").textContent = "Logout";
+  $("authBtn").title = "Viewing as " + email;
+}
 
 // ---------- Admin login ----------
-onAuthStateChanged(auth, (user) => {
+onAuthStateChanged(auth, async (user) => {
   isAdmin = !!user && user.email === ADMIN_EMAIL;
-  const canView = isAdmin || (!!user && user.emailVerified && isKellerEmail(user.email));
+  let canView = isAdmin;
+  if (user && user.isAnonymous) {
+    const v = await checkViewer(user);
+    viewerEmail = viewerEmail || v;
+    canView = !!viewerEmail;
+  }
+  document.body.classList.toggle("is-admin", isAdmin);
   document.body.classList.toggle("locked", !canView);
   watchTasks(canView);
-  if (!canView) $("updated").textContent = "Keller staff only — please sign in";
-  document.body.classList.toggle("is-admin", isAdmin);
-  $("authBtn").textContent = user && canView ? "Logout" : "Admin login";
-  $("authBtn").title = user ? "Signed in as " + user.email : "Admin sign-in (Google)";
-  $("fab").style.display = isAdmin ? "block" : "none";
   watchInbox(isAdmin);
-  if (user && !canView && user.providerData.some(p => p.providerId === "google.com")) {
-    alert("Signed in as " + user.email + " — this Google account has no access. Keller staff: use your Keller email on the sign-in box.");
+  watchAccess(isAdmin);
+  $("fab").style.display = isAdmin ? "block" : "none";
+  $("authBtn").textContent = canView ? "Logout" : "Admin login";
+  $("authBtn").title = isAdmin ? "Admin: " + user.email : (canView ? "Viewing as " + viewerEmail : "Admin sign-in (Google)");
+  $("updated").textContent = canView ? $("updated").textContent : "Invited people only — type your email";
+  if (user && !user.isAnonymous && !isAdmin) {
+    alert("Signed in as " + user.email + " — this Google account is not the admin. Viewers: just type your email in the box.");
     signOut(auth);
   }
   render();
 });
 $("authBtn").onclick = async () => {
-  if (auth.currentUser) return signOut(auth);
+  if (auth.currentUser && (isAdmin || viewerEmail)) { viewerEmail = null; return signOut(auth); }
   const provider = new GoogleAuthProvider();
   try { await signInWithPopup(auth, provider); }
   catch (err) {
