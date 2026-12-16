@@ -143,7 +143,7 @@
   .tpick .tg{font-size:11px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:.04em;margin:8px 0 2px}
   .tpick label.tc{display:flex;align-items:center;gap:8px;margin:0;padding:4px 0;font-size:14px;color:var(--text);cursor:pointer}
   .tpick input{width:auto;margin:0}
-  .tchip{margin:0 0 6px}
+  .tchip{margin:0 0 4px;white-space:nowrap}
   .ftbl th.sortable{cursor:pointer;user-select:none}
   .ftbl th.sortable:hover{color:var(--text)}
   .ftbl th.sorted{color:var(--accent)}
@@ -1473,6 +1473,17 @@ const TYPE_GROUPS = [
   ["Deep foundations", ["Micropiles","Bored piles"]],
   ["Earth retention", ["Anchors","Wet soil mixing (Earth retention)"]],
 ];
+// Short codes shown in the Folder Link table (full name on hover)
+const TYPE_SHORT = {
+  "vibro compaction": "VC", "vibro stone columns": "VSC", "vibro concrete columns": "VCC",
+  "dynamic compaction": "DC", "dynamic replacement": "DR", "rapid impact compaction (ric)": "RIC",
+  "dry soil mixing": "DSM", "mass mixing": "MM", "wet soil mixing": "WSM",
+  "wharf construction": "Wharf",
+  "cavity grouting": "CG", "compaction grouting": "CPG", "jet grouting": "JG", "permeation grouting": "PG", "rock / fissure grouting": "RFG",
+  "micropiles": "MP", "bored piles": "BP",
+  "anchors": "Anchor", "wet soil mixing (earth retention)": "WSM (ER)"
+};
+const typeShort = t => TYPE_SHORT[String(t || "").trim().toLowerCase()] || t;
 function typeGroup(t) {
   t = (t || "").trim().toLowerCase(); if (!t) return "";
   for (const [g, list] of TYPE_GROUPS) if (list.some(x => x.toLowerCase() === t)) return g;
@@ -1535,7 +1546,7 @@ function renderFolders() {
   if (!foldersLoaded) return;
   const q = $("search").value.trim().toLowerCase();
   const rows = folders
-    .filter(f => typeMatch(f) && (!q || [f.job, f.code, f.pm, f.phase, f.ptype, splitTypes(f.ptype).map(typeGroup).join(" "), f.link].some(v => (v || "").toLowerCase().includes(q))))
+    .filter(f => typeMatch(f) && (!q || [f.job, f.code, f.pm, f.phase, f.ptype, splitTypes(f.ptype).map(typeGroup).join(" "), splitTypes(f.ptype).map(typeShort).join(" "), f.link].some(v => (v || "").toLowerCase().includes(q))))
     .sort((a, b) => {
       const A = (a[fSort.key] || "").trim(), B = (b[fSort.key] || "").trim();
       if (!A !== !B) return A ? -1 : 1;
@@ -1563,8 +1574,7 @@ function renderFolders() {
     if (f.phase) tdPh.append(el("span", "pill ph-" + f.phase, f.phase));
     const tdType = el("td");
     for (const t of splitTypes(f.ptype)) {
-      const c = el("div", "tchip", t); const g = typeGroup(t);
-      if (g !== "Other") c.append(el("span", "tgrp", g));
+      const c = el("div", "tchip", typeShort(t)); c.title = t + (typeGroup(t) !== "Other" ? " — " + typeGroup(t) : "");   // full name on hover
       tdType.append(c);
     }
     tr.append(tdJob, el("td", "", f.code || ""), el("td", "", f.pm || ""), tdPh, tdType);
