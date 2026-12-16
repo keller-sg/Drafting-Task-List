@@ -246,7 +246,7 @@
   <form id="form" method="dialog">
     <h3 id="dlgTitle" style="margin:0 0 4px">Add task</h3>
     <div class="row">
-      <div><label>Project Code *</label><input id="f-project" required maxlength="120"></div>
+      <div><label>Project Code * <span class="tnote">(Job Number / Keller Code from 📁 Folder Link)</span></label><select id="f-project" required></select></div>
       <div><label>Department</label><input id="f-department" list="deptList" maxlength="60"></div>
     </div>
     <label>Item *</label>
@@ -623,6 +623,7 @@ function openForm(t, fromInbox) {
   $("delBtn").style.visibility = t && !fromInbox ? "visible" : "hidden";
   for (const k of KEYS) {
     const f = $("f-" + k), v = t ? t[k] : "";
+    if (k === "project") { fillProjects(blank(v) ? "" : String(v)); continue; }
     if (DATE_KEYS.includes(k)) f.value = toISO(v);
     else if (f.tagName === "SELECT") f.value = blank(v) ? (k === "status" ? "In Progress" : "New") : v;
     else f.value = blank(v) ? "" : v;
@@ -630,6 +631,26 @@ function openForm(t, fromInbox) {
   if (!t || blank(t.dateIn)) $("f-dateIn").value = toISO(fromISOToday());
   $("dlg").showModal();
 }
+// ---------- Project Code dropdown: Job Number / Keller Code from 📁 Folder Link ----------
+const projLabel = f => [String(f.job || "").trim(), String(f.code || "").trim()].filter(Boolean).join(" / ");
+function fillProjects(cur) {
+  const sel = $("f-project"), list = (window.ogFolderList || []).filter(f => projLabel(f))
+    .slice().sort((a, b) => String(a.job || "").localeCompare(String(b.job || ""), undefined, { numeric: true }));
+  const opts = [new Option(list.length ? "— Select project —" : "No projects yet — add them in 📁 Folder Link", "")];
+  const labels = list.map(projLabel);
+  // keep an old / emailed code that isn't in Folder Link yet, so nothing is lost when editing
+  if (cur && !labels.includes(cur)) opts.push(new Option(cur + "  (not in Folder Link)", cur));
+  list.forEach(f => { const o = new Option(projLabel(f), projLabel(f)); o.dataset.pm = f.pm || ""; o.dataset.phase = f.phase || ""; opts.push(o); });
+  sel.replaceChildren(...opts);
+  sel.value = cur || "";
+}
+// Picking a project fills PM and Department if they are still empty
+$("f-project").addEventListener("change", () => {
+  const o = $("f-project").selectedOptions[0]; if (!o) return;
+  if (o.dataset.pm && !$("f-pm").value.trim()) $("f-pm").value = o.dataset.pm;
+  if (o.dataset.phase === "Tender" && !$("f-department").value.trim()) $("f-department").value = "Tender";
+});
+window.addEventListener("og:folders", () => { if ($("dlg").open) fillProjects($("f-project").value); });
 function fromISOToday() { const d = new Date(); return String(d.getDate()).padStart(2,"0") + "-" + MN[d.getMonth()] + "-" + d.getFullYear(); }
 
 $("form").addEventListener("submit", async (e) => {
@@ -1220,6 +1241,7 @@ function start() {
   if (!unsubF) unsubF = onSnapshot(foldersCol, snap => {
     folders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     foldersLoaded = true; renderAll();
+    window.ogFolderList = folders; window.dispatchEvent(new Event("og:folders"));   // for the Task List "Project Code" dropdown
   }, err => { unsubF = null; loadErr(err, "f"); });
 }
 function stop() {
