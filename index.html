@@ -105,6 +105,51 @@
   #picZone a{color:var(--accent)}
   #picMsg{font-size:13px;margin-top:10px;color:var(--muted)} #picMsg.bad{color:#fca5a5} #picMsg.ok{color:var(--done)}
   @media (max-width:520px){.stats{grid-template-columns:repeat(2,1fr)}}
+  /* ---- Tabs ---- */
+  .titlerow{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap}
+  .tab{border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:999px;padding:5px 12px;font-size:13px;cursor:pointer}
+  .tab.on{background:var(--accent);color:#0f172a;border-color:var(--accent);font-weight:600}
+  body:not([data-view="dtl"]) .dtlonly{display:none !important}
+  @media (max-width:640px){ .top{flex-wrap:wrap} .top>div:first-child{flex:1 1 100%} .tbtns{margin-left:auto} .tab{padding:5px 10px} }
+  /* ---- On-Going-Task tabs ---- */
+  .ogwrap{max-width:900px;margin:0 auto}
+  .ogwrap .stats{margin:0 0 14px}
+  .trow{display:flex;align-items:flex-start;gap:8px}
+  .trow .t{flex:1}
+  .move{display:flex;gap:4px;flex-shrink:0}
+  .move button{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--text);font-size:15px;cursor:pointer;padding:0}
+  .move button:disabled{opacity:.25;cursor:default}
+  .kind-New{background:#14532d;color:#bbf7d0}
+  .kind-Re-Work{background:#7c2d12;color:#fed7aa}
+  .pri-High{color:#fca5a5}.pri-Medium{color:#fcd34d}.pri-Low{color:#86efac}
+  .ogq{--queue:#a78bfa; --pend:#f87171}
+  .ogtools{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+  .ogtools[hidden]{display:none}
+  .ognote{font-size:13px;color:var(--muted);margin:4px 0 12px}
+  .ognote.bad{color:#fca5a5} .ognote.ok{color:var(--done)}
+  .tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+  table.ftbl{width:100%;border-collapse:collapse;font-size:14px}
+  .ftbl th{text-align:left;background:var(--card2);color:var(--muted);font-weight:600;font-size:12px;padding:10px;white-space:nowrap}
+  .ftbl td{padding:10px;border-top:1px solid var(--line);vertical-align:top;word-break:break-word}
+  .ftbl a{color:var(--accent);font-weight:600;text-decoration:none}
+  .ftbl .job{font-weight:600}
+  .ftbl th.sortable{cursor:pointer;user-select:none}
+  .ftbl th.sortable:hover{color:var(--text)}
+  .ftbl th.sorted{color:var(--accent)}
+  .ftbl .ops{white-space:nowrap;text-align:right}
+  .ph-Tender{background:#4c1d95;color:#ddd6fe}
+  .ph-Operation{background:#064e3b;color:#a7f3d0}
+  .ftbl .ops button,.copybtn{background:var(--card2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:3px 7px;font-size:12px;cursor:pointer;margin-left:4px}
+  .pv{overflow:auto;max-height:260px;border:1px solid var(--line);border-radius:10px;margin-top:10px}
+  .pv table{border-collapse:collapse;font-size:12px;min-width:100%}
+  .pv th,.pv td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+  .pv th select{width:auto;padding:4px 6px;font-size:12px}
+  .pv td.lnk{color:var(--accent)}
+  .paste{margin-top:14px;border:2px dashed var(--line);border-radius:12px;padding:18px 12px;text-align:center;color:var(--muted);font-size:14px;outline:none;cursor:text;min-height:60px}
+  .paste:focus{border-color:var(--accent);color:var(--text)}
+  .xlmsg{font-size:13px;color:var(--muted);margin-top:12px;min-height:18px}
+  .xlmsg.err{color:#fca5a5}
 </style>
 </head>
 <body class="locked">
@@ -133,13 +178,20 @@
 <header>
   <div class="top">
     <div>
-      <h1>📋 Drafting Task List</h1>
+      <div class="titlerow">
+        <h1>📋 Drafting Task List</h1>
+        <div class="tabs">
+          <button class="tab on" data-view="dtl" type="button">📨 Task List</button>
+          <button class="tab" data-view="ogt" type="button">📌 On-Going-Task</button>
+          <button class="tab" data-view="folders" type="button">📁 Folder Link</button>
+        </div>
+      </div>
       <div class="sub" id="updated">Connecting…</div>
     </div>
     <div class="tbtns">
       <button class="btn admin" id="inboxBtn" title="Tasks read from your email by Power Automate">📨 Inbox<span class="nbadge" id="inbCount" hidden></span></button>
-      <button class="btn admin" id="importBtn" title="Import a report file, or paste a picture of a task table">📥 Import</button>
-      <button class="btn" id="exportBtn" title="Download as Excel">⬇ Excel</button>
+      <button class="btn admin dtlonly" id="importBtn" title="Import a report file, or paste a picture of a task table">📥 Import</button>
+      <button class="btn dtlonly" id="exportBtn" title="Download as Excel">⬇ Excel</button>
       <button class="btn" id="authBtn">Admin login</button>
     </div>
   </div>
@@ -148,8 +200,38 @@
 
 <main>
   <input class="search" id="search" placeholder="🔍 Search project, item, PIC, drafter, PM, remark…">
-  <div class="chips" id="chips"></div>
-  <div id="list"><div class="msg">Loading tasks…</div></div>
+  <div id="dtlView">
+    <div class="chips" id="chips"></div>
+    <div id="list"><div class="msg">Loading tasks…</div></div>
+  </div>
+
+  <!-- On-Going-Task: Tasks -->
+  <div id="ogtView" class="ogwrap" hidden>
+    <div class="ogtools ogcopy" hidden><button class="btn primary ogCopyBtn" type="button">⇪ Copy data from the old On-Going-Task app</button></div>
+    <div class="ognote ogCopyMsg"></div>
+    <div class="stats">
+      <div class="stat" style="border-color:var(--prog)"><b id="og-n-prog">0</b><span>In Progress</span></div>
+      <div class="stat" style="border-color:#a78bfa"><b id="og-n-queue">0</b><span>In Queue</span></div>
+      <div class="stat" style="border-color:#f87171"><b id="og-n-pend">0</b><span>Pending</span></div>
+      <div class="stat" style="border-color:var(--done)"><b id="og-n-done">0</b><span>Done</span></div>
+    </div>
+    <div id="ogList"><div class="msg">Loading…</div></div>
+  </div>
+
+  <!-- On-Going-Task: Folder Link -->
+  <div id="folderView" class="ogwrap" hidden>
+    <div class="ogtools ogcopy" hidden><button class="btn primary ogCopyBtn" type="button">⇪ Copy data from the old On-Going-Task app</button></div>
+    <div class="ognote ogCopyMsg"></div>
+    <div class="ogtools" id="ftools" style="display:none">
+      <button class="btn" id="pasteXlBtn" type="button">📋 Paste from Excel</button>
+    </div>
+    <div class="tblwrap">
+      <table class="ftbl">
+        <thead><tr><th class="sortable" data-key="job">Job Number</th><th class="sortable" data-key="code">Keller Code</th><th class="sortable" data-key="pm">Project Manager</th><th class="sortable" data-key="phase">Tender / Operation</th><th></th></tr></thead>
+        <tbody id="fbody"><tr><td colspan="5" class="empty">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
 </main>
 
 <button class="fab" id="fab" title="Add task">+</button>
@@ -236,6 +318,81 @@
     <button type="button" class="btn" id="inbClose">Close</button>
   </div>
 </dialog>
+
+<!-- On-Going-Task dialogs -->
+<dialog id="ogDlg" style="width:min(520px,94vw)">
+  <form id="ogForm" method="dialog">
+    <h3 id="ogDlgTitle" style="margin:0 0 4px">Add task</h3>
+    <label>Task *</label>
+    <input id="og-title" required maxlength="200">
+    <div class="row">
+      <div><label>Type</label>
+        <select id="og-type"><option>Tender</option><option>Shop Drawing</option><option>As-Built</option><option>Draft/Info</option></select></div>
+      <div><label>New / Re-Work</label>
+        <select id="og-kind"><option>New</option><option>Re-Work</option></select></div>
+    </div>
+    <div class="row">
+      <div><label>Status</label>
+        <select id="og-status"><option>In Progress</option><option selected>In Queue</option><option>Pending</option><option>Done</option></select></div>
+      <div><label>Priority</label>
+        <select id="og-priority"><option>High</option><option selected>Medium</option><option>Low</option></select></div>
+    </div>
+    <div class="row">
+      <div><label>Assigned to</label><input id="og-assignee" maxlength="80" list="dl-assignee"></div>
+      <div><label>Project Manager</label><input id="og-pm" maxlength="80" list="dl-pm"></div>
+    </div>
+    <div class="row">
+      <div><label>Due date</label><input id="og-due" type="date"></div>
+      <div></div>
+    </div>
+    <label>Remarks</label>
+    <textarea id="og-remarks" rows="3" maxlength="1000"></textarea>
+    <div class="actions" style="justify-content:flex-end;margin-top:16px">
+      <button type="button" class="btn" id="ogCancel">Cancel</button>
+      <button type="submit" class="btn primary" id="ogSave">Save</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="fDlg" style="width:min(520px,94vw)">
+  <form id="fForm" method="dialog">
+    <h3 id="fTitle" style="margin:0 0 4px">Add folder</h3>
+    <label>Job Number *</label>
+    <input id="ff-job" required maxlength="60">
+    <div class="row">
+      <div><label>Keller Code</label><input id="ff-code" maxlength="60"></div>
+      <div><label>Project Manager</label><input id="ff-pm" maxlength="80" list="dl-pm"></div>
+    </div>
+    <label>Tender / Operation</label>
+    <select id="ff-phase"><option>Operation</option><option>Tender</option></select>
+    <label>Folder link (optional)</label>
+    <input id="ff-link" maxlength="500" placeholder="https://… (SharePoint / OneDrive) or \\server\folder">
+    <div class="actions" style="justify-content:flex-end;margin-top:16px">
+      <button type="button" class="btn" id="fCancel">Cancel</button>
+      <button type="submit" class="btn primary" id="fSave">Save</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="xlDlg" style="width:min(820px,96vw)">
+  <h3 style="margin:0 0 2px">📋 Paste projects from Excel</h3>
+  <div class="sub">In Excel, select the rows (with the header row if you like) → Ctrl+C → click the box below → Ctrl+V.</div>
+  <div id="xlPaste" class="paste" contenteditable="true" spellcheck="false">📋 Paste here (Ctrl+V)</div>
+  <div id="xlStatus" class="xlmsg"></div>
+  <div id="xlPreview"></div>
+  <div id="xlOpts" style="display:none">
+    <div class="row">
+      <div><label>Tender / Operation for rows that don't say</label>
+        <select id="xlPhase"><option>Operation</option><option>Tender</option><option value="">(leave empty)</option></select></div>
+      <div><label>If the Job Number already exists</label>
+        <select id="xlDup"><option value="update">Update it</option><option value="skip">Skip it</option></select></div>
+    </div>
+  </div>
+  <div class="actions" style="justify-content:flex-end;margin-top:14px">
+    <button class="btn" id="xlCancel" type="button">Close</button>
+    <button class="btn primary" id="xlImport" type="button" style="display:none">Import</button>
+  </div>
+</dialog>
+<datalist id="dl-assignee"></datalist>
+<datalist id="dl-pm"></datalist>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -499,8 +656,28 @@ $("delBtn").onclick = async () => {
   if (!editingId || !confirm("Delete this task?")) return;
   try { await deleteDoc(doc(db, "tasks", editingId)); $("dlg").close(); } catch (err) { alertErr(err); }
 };
-$("fab").onclick = () => openForm(null);
+$("fab").onclick = () => (view === "dtl" ? openForm(null) : window.ogNew?.(view));
 $("search").addEventListener("input", render);
+
+// ---------- Tabs: 📨 Task List · 📌 On-Going-Task · 📁 Folder Link ----------
+const VIEWS = ["dtl", "ogt", "folders"];
+let view = (() => { try { const v = localStorage.getItem("dtl-view"); return VIEWS.includes(v) ? v : "dtl"; } catch { return "dtl"; } })();
+function setView(v) {
+  view = v;
+  try { localStorage.setItem("dtl-view", v); } catch {}
+  document.body.dataset.view = v;
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("on", b.dataset.view === v));
+  $("dtlView").hidden = v !== "dtl";
+  $("ogtView").hidden = v !== "ogt";
+  $("folderView").hidden = v !== "folders";
+  $("search").placeholder = { dtl: "🔍 Search project, item, PIC, drafter, PM, remark…",
+    ogt: "🔍 Search task, person, PM, remarks…", folders: "🔍 Search job number, Keller code, PM…" }[v];
+  $("fab").title = { dtl: "Add task", ogt: "Add On-Going task", folders: "Add folder" }[v];
+  window.dispatchEvent(new CustomEvent("dtl:view", { detail: v }));
+}
+window.dtlView = () => view;
+document.querySelectorAll(".tab").forEach(b => b.onclick = () => setView(b.dataset.view));
+setView(view);
 
 // ---------- Import a Drafting Task Report (.html from Copilot, or .json) ----------
 function parseReport(text) {
@@ -517,6 +694,7 @@ $("pickClose").onclick = () => $("pickDlg").close();
 // ---------- Import from a PICTURE of a task table (read in the browser, rows go to 📨 Inbox for checking) ----------
 function picMsg(t, kind) { const m = $("picMsg"); m.textContent = t; m.className = "note " + (kind || ""); }
 let tessLoading = null;
+window.dtlLoadTesseract = () => loadTesseract();
 function loadTesseract() {
   if (window.Tesseract) return Promise.resolve();
   return tessLoading ||= new Promise((ok, bad) => {
@@ -657,7 +835,7 @@ $("picPick").onclick = (e) => { e.preventDefault(); $("picFile").click(); };
 $("picFile").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) importPicture(f); };
 // Admin shortcut: paste a picture anywhere on the page (when no box is open)
 document.addEventListener("paste", (e) => {
-  if (!isAdmin || document.querySelector("dialog[open]") || /INPUT|TEXTAREA/.test(document.activeElement?.tagName || "")) return;
+  if (!isAdmin || view !== "dtl" || document.querySelector("dialog[open]") || /INPUT|TEXTAREA/.test(document.activeElement?.tagName || "")) return;
   const img = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith("image/"));
   if (img) { e.preventDefault(); picMsg(""); $("pickDlg").showModal(); importPicture(img.getAsFile()); }
 });
@@ -887,6 +1065,472 @@ $("authBtn").onclick = async () => {
   if (auth.currentUser) { await signOut(auth); return location.reload(); }
   googleLogin();
 };
+</script>
+
+<!-- ================= ON-GOING-TASK + FOLDER LINK TABS =================
+     Data is in this same Firebase project (drafting-task-list), collections "ogTasks" and "ogFolders".
+     Same sign-in as the Task List: Keller email link for viewing, admin accounts for editing. -->
+<script type="module">
+import { getApp, initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, writeBatch, getDocs }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+const app = getApp();
+const db = getFirestore(app);
+const auth = getAuth(app);
+const ADMINS = ["azlan5075@gmail.com", "azlan.amir@keller.com"];
+const isAdminUser = u => !!u && u.emailVerified && ADMINS.includes(String(u.email || "").toLowerCase());
+const isStaff = u => isAdminUser(u) || (!!u && u.emailVerified && /@keller\.com$/i.test(u.email || ""));
+const TASKS = "ogTasks", FOLDERS = "ogFolders";
+const tasksCol = collection(db, TASKS), foldersCol = collection(db, FOLDERS);
+
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const lsGet = k => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+const STATUSES = [
+  { key: "In Progress", id: "prog",  color: "var(--prog)" },
+  { key: "In Queue",    id: "queue", color: "#a78bfa" },
+  { key: "Pending",     id: "pend",  color: "#f87171" },
+  { key: "Done",        id: "done",  color: "var(--done)" }
+];
+const PRI = { High: 0, Medium: 1, Low: 2 };
+
+let tasks = [], folders = [], isAdmin = false, editingId = null, editingFolderId = null;
+let tasksLoaded = false, foldersLoaded = false, unsubT = null, unsubF = null;
+let view = window.dtlView?.() || "dtl";
+
+function alertErr(err) {
+  console.error(err);
+  alert(err.code === "permission-denied"
+    ? "Not allowed. If this keeps happening, the new Firestore rules for On-Going-Task have not been published yet."
+    : "Error: " + (err.message || err));
+}
+
+/* ---------- sign-in / data ---------- */
+onAuthStateChanged(auth, user => {
+  isAdmin = isAdminUser(user);
+  if (isStaff(user)) start(); else stop();
+  renderAll();
+});
+window.addEventListener("dtl:view", e => { view = e.detail; renderAll(); });
+window.ogNew = v => (v === "folders" ? openFolderForm(null) : openForm(null));
+
+function loadErr(err, box) {
+  console.error(err);
+  const msg = err.code === "permission-denied"
+    ? "Cannot load: the Firestore rules for On-Going-Task are not published yet (see setup steps)."
+    : "Cannot load: " + (err.code || err.message);
+  if (box === "f") $("fbody").replaceChildren(rowMsg(msg, true));
+  else $("ogList").replaceChildren(el("div", "msg err", msg));
+}
+function start() {
+  if (!unsubT) unsubT = onSnapshot(tasksCol, snap => {
+    tasks = snap.docs.map(d => { const v = d.data();
+      return { id: d.id, ...v, createdMs: v.createdAt?.toMillis?.() || 0, updatedMs: v.updatedAt?.toMillis?.() || 0 }; });
+    tasksLoaded = true; renderAll();
+  }, err => { unsubT = null; loadErr(err, "t"); });
+  if (!unsubF) unsubF = onSnapshot(foldersCol, snap => {
+    folders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    foldersLoaded = true; renderAll();
+  }, err => { unsubF = null; loadErr(err, "f"); });
+}
+function stop() {
+  if (unsubT) { unsubT(); unsubT = null; }
+  if (unsubF) { unsubF(); unsubF = null; }
+  tasks = []; folders = []; tasksLoaded = foldersLoaded = false;
+}
+function renderAll() { render(); renderFolders(); renderCopy(); }
+$("search").addEventListener("input", () => { render(); renderFolders(); });
+
+/* ---------- One-time copy from the old On-Going-Task Firebase project ---------- */
+const OLD_CONFIG = {
+  apiKey: "AIzaSyBGJN2DoUUHKVFGW69rU5rbbqcn7H1zXCo",
+  authDomain: "on-going-task.firebaseapp.com",
+  projectId: "on-going-task",
+  storageBucket: "on-going-task.firebasestorage.app",
+  messagingSenderId: "15205442787",
+  appId: "1:15205442787:web:ce4652366732ddaa48d1d6"
+};
+function renderCopy() {
+  const show = isAdmin && tasksLoaded && foldersLoaded && !tasks.length && !folders.length;
+  document.querySelectorAll(".ogcopy").forEach(x => x.hidden = !show);
+}
+function copyMsg(t, kind) { document.querySelectorAll(".ogCopyMsg").forEach(m => { m.textContent = t; m.className = "ognote ogCopyMsg " + (kind || ""); }); }
+async function copyOld() {
+  if (!confirm("Copy all tasks and folder links from the old On-Going-Task app into this app?\n\nA Google sign-in window will open: choose azlan5075@gmail.com (the old app's admin).")) return;
+  const old = getApps().find(a => a.name === "old-ogt") || initializeApp(OLD_CONFIG, "old-ogt");
+  const oAuth = getAuth(old), oDb = getFirestore(old);
+  try {
+    copyMsg("Signing in to the old app…");
+    const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" });
+    await signInWithPopup(oAuth, p);
+    if ((oAuth.currentUser?.email || "").toLowerCase() !== "azlan5075@gmail.com") throw new Error("Please choose azlan5075@gmail.com — the old app only lets its admin read everything.");
+    copyMsg("Reading old data…");
+    const [ts, fs] = await Promise.all([getDocs(collection(oDb, "tasks")), getDocs(collection(oDb, "folders"))]);
+    const writes = [...ts.docs.map(d => [doc(db, TASKS, d.id), d.data()]), ...fs.docs.map(d => [doc(db, FOLDERS, d.id), d.data()])];
+    copyMsg(`Copying ${ts.size} tasks and ${fs.size} folder links…`);
+    for (let i = 0; i < writes.length; i += 400) {
+      const b = writeBatch(db);
+      writes.slice(i, i + 400).forEach(([ref, data]) => b.set(ref, data));
+      await b.commit();
+    }
+    copyMsg(`✅ Copied ${ts.size} tasks and ${fs.size} folder links.`, "ok");
+  } catch (err) {
+    console.error(err);
+    copyMsg("Copy failed: " + (err.code === "permission-denied" ? "not allowed — publish the new Firestore rules first, then try again." : (err.message || err.code || err)), "bad");
+  } finally { try { await signOut(oAuth); } catch {} }
+}
+document.querySelectorAll(".ogCopyBtn").forEach(b => b.onclick = copyOld);
+
+/* ---------- 📌 On-Going-Task list ---------- */
+function fmtDate(s) { if (!s) return ""; return new Date(s + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); }
+function isOverdue(t) {
+  if (!t.due || t.status === "Done") return false;
+  const d = new Date(); d.setHours(0,0,0,0);
+  return new Date(t.due + "T00:00:00") < d;
+}
+// Default order: priority, due date, created. A manual order (arrow buttons) overrides it.
+function sortTasks(arr) {
+  return arr.slice()
+    .sort((a, b) => (PRI[a.priority] ?? 1) - (PRI[b.priority] ?? 1)
+      || (a.due || "9999").localeCompare(b.due || "9999")
+      || (a.createdMs || 0) - (b.createdMs || 0))
+    .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity));
+}
+async function moveTask(t, neighbour) {
+  const full = sortTasks(tasks.filter(x => (x.status || "Pending") === (t.status || "Pending")));
+  const i = full.findIndex(x => x.id === t.id), j = full.findIndex(x => x.id === neighbour.id);
+  if (i < 0 || j < 0) return;
+  [full[i], full[j]] = [full[j], full[i]];
+  const batch = writeBatch(db);
+  full.forEach((x, k) => { if (x.order !== k * 10) batch.update(doc(db, TASKS, x.id), { order: k * 10 }); });
+  try { await batch.commit(); } catch (err) { alertErr(err); }
+}
+function render() {
+  const list = $("ogList"); if (!list) return;
+  if (!tasksLoaded) return;
+  const q = $("search").value.trim().toLowerCase();
+  list.replaceChildren();
+  for (const s of STATUSES) {
+    const all = tasks.filter(t => (t.status || "Pending") === s.key);
+    const counter = $("og-n-" + s.id); if (counter) counter.textContent = all.length;
+    const items = sortTasks(all.filter(t => !q || [t.title, t.type, t.kind, t.assignee, t.pm, t.remarks].some(v => (v || "").toLowerCase().includes(q))));
+    const sec = el("section"), h = el("h2"), dot = el("span", "dot"); dot.style.background = s.color;
+    h.append(dot, s.key + " ", el("span", "count", `(${items.length})`));
+    const body = el("div");
+    if (!items.length) body.append(el("div", "empty", q ? "No match" : "No tasks"));
+    items.forEach((t, i) => body.append(taskCard(t, s, i, items[i - 1], items[i + 1])));
+    if (s.key === "Done") {
+      const det = el("details"), sum = el("summary"); sum.append(h);
+      h.append(el("span", "count", " · tap to show"));
+      det.append(sum, body); sec.append(det);
+    } else sec.append(h, body);
+    list.append(sec);
+  }
+}
+function taskCard(t, s, i, prev, next) {
+  const c = el("div", "task"); c.style.borderLeftColor = s.color;
+  const row = el("div", "trow");
+  row.append(el("div", "t", (s.key === "In Queue" ? `#${i + 1}  ` : "") + (t.title || "(untitled)")));
+  if (isAdmin) {
+    const mv = el("div", "move"), up = el("button", "", "▲"), dn = el("button", "", "▼");
+    up.title = "Move up"; dn.title = "Move down"; up.type = dn.type = "button";
+    up.disabled = !prev; dn.disabled = !next;
+    up.onclick = () => prev && moveTask(t, prev);
+    dn.onclick = () => next && moveTask(t, next);
+    mv.append(up, dn); row.append(mv);
+  }
+  c.append(row);
+  const meta = el("div", "meta");
+  if (t.type) meta.append(el("span", "pill type", t.type));
+  if (t.kind) meta.append(el("span", "pill kind-" + t.kind, t.kind === "Re-Work" ? "↻ Re-Work" : "✦ New"));
+  meta.append(el("span", "pill pri-" + (t.priority || "Medium"), "● " + (t.priority || "Medium")));
+  if (t.assignee) meta.append(el("span", "pill", "👤 " + t.assignee));
+  if (t.pm) meta.append(el("span", "pill", "PM: " + t.pm));
+  if (t.due) meta.append(el("span", "pill" + (isOverdue(t) ? " overdue" : ""), (isOverdue(t) ? "⚠ Overdue " : "📅 ") + fmtDate(t.due)));
+  if (t.updatedMs) meta.append(el("span", "", "Updated " + new Date(t.updatedMs).toLocaleString("en-GB", { day:"numeric", month:"short", hour:"2-digit", minute:"2-digit" })));
+  c.append(meta);
+  if (t.remarks) c.append(el("div", "rem", t.remarks));
+  if (isAdmin) {
+    const a = el("div", "actions");
+    for (const st of STATUSES) {
+      if (st.key === t.status) continue;
+      const b = el("button", "btn", "→ " + st.key); b.type = "button";
+      b.onclick = () => saveChange(t.id, { status: st.key, order: Date.now() });
+      a.append(b);
+    }
+    const e = el("button", "btn", "✏️ Edit"); e.type = "button"; e.onclick = () => openForm(t);
+    const d = el("button", "btn danger", "🗑 Delete"); d.type = "button";
+    d.onclick = async () => { if (confirm("Delete this task?")) { try { await deleteDoc(doc(db, TASKS, t.id)); } catch (err) { alertErr(err); } } };
+    a.append(e, d); c.append(a);
+  }
+  return c;
+}
+async function saveChange(id, data) {
+  try { await updateDoc(doc(db, TASKS, id), { ...data, updatedAt: serverTimestamp() }); } catch (err) { alertErr(err); }
+}
+function fillNames(field, listId, src) {
+  const names = [...new Set(src.map(x => (x[field] || "").trim()).filter(Boolean))].sort();
+  $(listId).replaceChildren(...names.map(n => { const o = document.createElement("option"); o.value = n; return o; }));
+}
+function openForm(t) {
+  if (!isAdmin) return;
+  editingId = t ? t.id : null;
+  $("ogDlgTitle").textContent = t ? "Edit task" : "Add On-Going task";
+  $("og-title").value = t?.title || "";
+  $("og-type").value = t?.type || "Shop Drawing";
+  $("og-kind").value = t?.kind || "New";
+  $("og-status").value = t?.status || "In Queue";
+  $("og-priority").value = t?.priority || "Medium";
+  $("og-assignee").value = t?.assignee || "";
+  $("og-pm").value = t?.pm || "";
+  $("og-due").value = t?.due || "";
+  $("og-remarks").value = t?.remarks || "";
+  fillNames("assignee", "dl-assignee", tasks);
+  fillNames("pm", "dl-pm", [...tasks, ...folders]);
+  $("ogDlg").showModal();
+}
+$("ogForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const data = {
+    title: $("og-title").value.trim(), type: $("og-type").value, kind: $("og-kind").value,
+    status: $("og-status").value, priority: $("og-priority").value,
+    assignee: $("og-assignee").value.trim(), pm: $("og-pm").value.trim(),
+    due: $("og-due").value, remarks: $("og-remarks").value.trim(), updatedAt: serverTimestamp()
+  };
+  if (!data.title) return;
+  $("ogSave").disabled = true;
+  try {
+    if (editingId) {
+      const old = tasks.find(x => x.id === editingId);
+      if (old && old.status !== data.status) data.order = Date.now();
+      await updateDoc(doc(db, TASKS, editingId), data);
+    } else await addDoc(tasksCol, { ...data, order: Date.now(), createdAt: serverTimestamp() });
+    $("ogDlg").close();
+  } catch (err) { alertErr(err); }
+  $("ogSave").disabled = false;
+});
+$("ogCancel").onclick = () => $("ogDlg").close();
+
+/* ---------- 📁 Folder Link ---------- */
+let fSort = (() => { try { return JSON.parse(lsGet("dtl-fsort")) || { key: "job", dir: 1 }; } catch { return { key: "job", dir: 1 }; } })();
+document.querySelectorAll(".ftbl th.sortable").forEach(th => th.onclick = () => {
+  const k = th.dataset.key;
+  fSort = { key: k, dir: fSort.key === k ? -fSort.dir : 1 };
+  lsSet("dtl-fsort", JSON.stringify(fSort));
+  renderFolders();
+});
+function rowMsg(text, isErr) {
+  const tr = el("tr"), td = el("td", "empty" + (isErr ? " err" : ""), text);
+  td.colSpan = 5; tr.append(td); return tr;
+}
+function copyText(text, btn) {
+  const done = () => { const o = btn.textContent; btn.textContent = "✓ Copied"; setTimeout(() => (btn.textContent = o), 1200); };
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done, () => prompt("Copy this path:", text));
+  else prompt("Copy this path:", text);
+}
+function renderFolders() {
+  const body = $("fbody"); if (!body) return;
+  $("ftools").style.display = isAdmin ? "flex" : "none";
+  if (!foldersLoaded) return;
+  const q = $("search").value.trim().toLowerCase();
+  const rows = folders
+    .filter(f => !q || [f.job, f.code, f.pm, f.phase, f.link].some(v => (v || "").toLowerCase().includes(q)))
+    .sort((a, b) => {
+      const A = (a[fSort.key] || "").trim(), B = (b[fSort.key] || "").trim();
+      if (!A !== !B) return A ? -1 : 1;
+      return (A.localeCompare(B, undefined, { numeric: true, sensitivity: "base" })
+        || (a.job || "").localeCompare(b.job || "", undefined, { numeric: true })) * fSort.dir;
+    });
+  document.querySelectorAll(".ftbl th.sortable").forEach(th => {
+    const on = th.dataset.key === fSort.key;
+    th.classList.toggle("sorted", on);
+    th.textContent = th.textContent.replace(/ [▲▼]$/, "") + (on ? (fSort.dir === 1 ? " ▲" : " ▼") : "");
+  });
+  body.replaceChildren();
+  if (!rows.length) { body.append(rowMsg(q ? "No match" : (isAdmin ? "No folders yet. Tap + to add one." : "No folders yet."))); return; }
+  for (const f of rows) {
+    const tr = el("tr"), tdJob = el("td", "job"), link = (f.link || "").trim();
+    if (/^https:\/\//i.test(link)) {
+      const a = el("a", "", (f.job || "(no number)") + " ↗");
+      a.href = link; a.target = "_blank"; a.rel = "noopener noreferrer"; a.title = link;
+      tdJob.append(a);
+    } else {
+      tdJob.append(document.createTextNode(f.job || "(no number)"));
+      if (link) { const cb = el("button", "copybtn", "📋 Path"); cb.title = link; cb.type = "button"; cb.onclick = () => copyText(link, cb); tdJob.append(cb); }
+    }
+    const tdPh = el("td");
+    if (f.phase) tdPh.append(el("span", "pill ph-" + f.phase, f.phase));
+    tr.append(tdJob, el("td", "", f.code || ""), el("td", "", f.pm || ""), tdPh);
+    const ops = el("td", "ops");
+    if (isAdmin) {
+      const e = el("button", "", "✏️"); e.title = "Edit"; e.type = "button"; e.onclick = () => openFolderForm(f);
+      const d = el("button", "", "🗑"); d.title = "Delete"; d.type = "button";
+      d.onclick = async () => { if (!confirm("Delete " + (f.job || "this row") + "?")) return;
+        try { await deleteDoc(doc(db, FOLDERS, f.id)); } catch (err) { alertErr(err); } };
+      ops.append(e, d);
+    }
+    tr.append(ops); body.append(tr);
+  }
+}
+function openFolderForm(f) {
+  if (!isAdmin) return;
+  editingFolderId = f ? f.id : null;
+  $("fTitle").textContent = f ? "Edit folder" : "Add folder";
+  $("ff-job").value = f?.job || ""; $("ff-code").value = f?.code || ""; $("ff-pm").value = f?.pm || "";
+  $("ff-link").value = f?.link || ""; $("ff-phase").value = f?.phase || "Operation";
+  fillNames("pm", "dl-pm", [...tasks, ...folders]);
+  $("fDlg").showModal();
+}
+$("fCancel").onclick = () => $("fDlg").close();
+$("fForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const data = { job: $("ff-job").value.trim(), code: $("ff-code").value.trim(), pm: $("ff-pm").value.trim(),
+    link: $("ff-link").value.trim(), phase: $("ff-phase").value, updatedAt: serverTimestamp() };
+  if (!data.job) return;
+  $("fSave").disabled = true;
+  try {
+    if (editingFolderId) await updateDoc(doc(db, FOLDERS, editingFolderId), data);
+    else await addDoc(foldersCol, { ...data, createdAt: serverTimestamp() });
+    $("fDlg").close();
+  } catch (err) { alertErr(err); }
+  $("fSave").disabled = false;
+});
+
+/* ---------- Paste projects from Excel ---------- */
+const FIELDS = [["", "— ignore —"], ["job", "Job Number"], ["code", "Keller Code"], ["pm", "Project Manager"], ["phase", "Tender / Operation"], ["link", "Folder link"]];
+let xlRows = [], xlMap = [], xlHasHeader = false;
+const cleanCell = t => (t || "").replace(/ /g, " ").replace(/\s+/g, " ").trim();
+function parseHtmlTable(html) {
+  const d = new DOMParser().parseFromString(html, "text/html");
+  return [...d.querySelectorAll("tr")].map(tr => [...tr.querySelectorAll("td,th")].map(td => {
+    const a = td.querySelector("a[href]");
+    return { text: cleanCell(td.textContent), href: a ? a.getAttribute("href").trim() : "" };
+  })).filter(r => r.some(c => c.text || c.href));
+}
+function parsePlain(text) {
+  return text.replace(/\r/g, "").split("\n").map(line => line.split("\t").map(t => ({ text: cleanCell(t), href: "" }))).filter(r => r.some(c => c.text));
+}
+function guessField(header, colCells) {
+  const h = (header || "").toLowerCase();
+  if (/job/.test(h)) return "job";
+  if (/keller|code/.test(h)) return "code";
+  if (/\bpm\b|manager/.test(h)) return "pm";
+  if (/tender|operation/.test(h)) return "phase";
+  if (/link|folder/.test(h)) return "link";
+  const vals = colCells.map(c => c.text).filter(Boolean);
+  if (!vals.length) return "";
+  const share = re => vals.filter(v => re.test(v)).length / vals.length;
+  if (share(/^[a-z]{2,6}\d{3,6}$/i) > 0.6) return "code";
+  if (share(/^(tender|operation)s?$/i) > 0.6) return "phase";
+  if (share(/^[^,]{2,},\s*\S/) > 0.6) return "pm";
+  return "";
+}
+function analyse(rows) {
+  const width = Math.max(...rows.map(r => r.length));
+  rows.forEach(r => { while (r.length < width) r.push({ text: "", href: "" }); });
+  const first = rows[0].map(c => c.text.toLowerCase());
+  xlHasHeader = first.filter(t => /job|keller|code|\bpm\b|manager|tender|operation|folder|link/.test(t)).length >= 2;
+  const body = xlHasHeader ? rows.slice(1) : rows;
+  xlMap = [];
+  for (let c = 0; c < width; c++) {
+    const col = body.map(r => r[c]);
+    let f = guessField(xlHasHeader ? rows[0][c].text : "", col);
+    if (!f && !xlMap.includes("link") && col.filter(x => x.href).length > body.length * 0.3) f = "link";
+    if (f && xlMap.includes(f)) f = "";
+    xlMap.push(f);
+  }
+  if (!xlMap.includes("job")) { const i = xlMap.findIndex(f => !f); if (i >= 0) xlMap[i] = "job"; }
+  xlRows = body;
+}
+function renderPreview() {
+  const box = $("xlPreview"); box.replaceChildren();
+  if (!xlRows.length) { $("xlOpts").style.display = "none"; $("xlImport").style.display = "none"; return; }
+  const wrap = el("div", "pv"), tbl = el("table"), thead = el("tr");
+  xlMap.forEach((f, c) => {
+    const th = el("th"), sel = document.createElement("select");
+    FIELDS.forEach(([v, label]) => { const o = document.createElement("option"); o.value = v; o.textContent = label; sel.append(o); });
+    sel.value = f; sel.onchange = () => { xlMap[c] = sel.value; updateXlStatus(); };
+    th.append(sel); thead.append(th);
+  });
+  tbl.append(thead);
+  xlRows.slice(0, 8).forEach(r => {
+    const tr = el("tr");
+    r.forEach(cell => tr.append(el("td", cell.href ? "lnk" : "", cell.href ? (cell.text || "link") + " ↗" : cell.text)));
+    tbl.append(tr);
+  });
+  wrap.append(tbl); box.append(wrap);
+  if (xlRows.length > 8) box.append(el("div", "sub", "…and " + (xlRows.length - 8) + " more rows"));
+  $("xlOpts").style.display = ""; $("xlImport").style.display = "";
+  updateXlStatus();
+}
+function buildRecords() {
+  const out = [];
+  for (const r of xlRows) {
+    const rec = {};
+    xlMap.forEach((f, c) => {
+      if (!f) return;
+      const cell = r[c];
+      if (f === "link") { const v = cell.href || (/^(https?:\/\/|\\\\)/i.test(cell.text) ? cell.text : ""); if (v) rec.link = v; }
+      else if (f === "phase") { if (/tender/i.test(cell.text)) rec.phase = "Tender"; else if (/oper/i.test(cell.text)) rec.phase = "Operation"; }
+      else if (cell.text) rec[f] = cell.text;
+    });
+    if (rec.job) out.push(rec);
+  }
+  return out;
+}
+function updateXlStatus() {
+  const recs = buildRecords();
+  const existing = new Set(folders.map(f => (f.job || "").trim().toLowerCase()));
+  const dup = recs.filter(r => existing.has(r.job.toLowerCase())).length;
+  let msg = recs.length + " project" + (recs.length === 1 ? "" : "s") + " ready" + (dup ? " (" + dup + " already in the list)" : "") + ". Check the column names at the top of the preview.";
+  if (!xlMap.includes("job")) msg = "Choose which column is the Job Number.";
+  else if (xlMap.includes("link") && !recs.some(r => r.link)) msg += " ⚠ No links found — copy straight from Excel so the hyperlinks come along.";
+  $("xlStatus").textContent = msg;
+  $("xlStatus").className = "xlmsg" + (!xlMap.includes("job") ? " err" : "");
+  $("xlImport").textContent = "Import " + recs.length;
+  $("xlImport").disabled = !recs.length;
+}
+const xlBox = $("xlPaste");
+xlBox.addEventListener("beforeinput", e => { if (e.inputType !== "insertFromPaste") e.preventDefault(); });
+xlBox.addEventListener("paste", e => {
+  e.preventDefault();
+  const html = e.clipboardData?.getData("text/html") || "", text = e.clipboardData?.getData("text/plain") || "";
+  let rows = html.includes("<tr") ? parseHtmlTable(html) : [];
+  if (!rows.length) rows = parsePlain(text);
+  xlBox.textContent = "📋 Paste here (Ctrl+V)"; xlBox.blur();
+  if (!rows.length) { $("xlStatus").textContent = "Nothing to read. Copy the cells in Excel and paste again."; $("xlStatus").className = "xlmsg err"; xlRows = []; renderPreview(); return; }
+  analyse(rows); renderPreview();
+});
+$("pasteXlBtn").onclick = () => { xlRows = []; xlMap = []; $("xlStatus").textContent = ""; renderPreview(); $("xlDlg").showModal(); };
+$("xlCancel").onclick = () => $("xlDlg").close();
+$("xlImport").onclick = async () => {
+  const recs = buildRecords(); if (!recs.length) return;
+  const defPhase = $("xlPhase").value, dupMode = $("xlDup").value;
+  const byJob = new Map(folders.map(f => [(f.job || "").trim().toLowerCase(), f]));
+  let added = 0, updated = 0, skipped = 0;
+  $("xlImport").disabled = true;
+  try {
+    for (let i = 0; i < recs.length; i += 400) {
+      const batch = writeBatch(db);
+      for (const r of recs.slice(i, i + 400)) {
+        const ex = byJob.get(r.job.toLowerCase());
+        if (ex) { if (dupMode === "skip") { skipped++; continue; } batch.update(doc(db, FOLDERS, ex.id), { ...r, updatedAt: serverTimestamp() }); updated++; }
+        else { batch.set(doc(foldersCol), { code: "", pm: "", link: "", phase: defPhase, ...r, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }); added++; }
+      }
+      await batch.commit();
+    }
+    $("xlStatus").textContent = `Done: ${added} added, ${updated} updated${skipped ? ", " + skipped + " skipped" : ""}.`;
+    $("xlStatus").className = "xlmsg";
+    xlRows = []; renderPreview();
+  } catch (err) { alertErr(err); }
+  $("xlImport").disabled = false;
+};
+renderAll();
 </script>
 </body>
 </html>
