@@ -511,7 +511,7 @@ function render() {
   const order = Object.fromEntries(SECTIONS.map((s, i) => [s.key, i]));
   let items = sortTasks(tasks.filter(t => (drafterFilter === "All" || drafterOf(t) === drafterFilter)
       && (statusFilter === "All" || liveStatus(t) === statusFilter)
-      && (!q || KEYS.some(k => String(t[k] || "").toLowerCase().includes(q)))))
+      && (!q || KEYS.some(k => String((k === "pm" ? pmOf(t) : t[k]) || "").toLowerCase().includes(q)))))
     .sort((a, b) => (liveStatus(a) === "Completed") - (liveStatus(b) === "Completed"));
   if (sortKey) items = items.slice().sort((a, b) => {
     const x = dval(a[sortKey]), y = dval(b[sortKey]);
@@ -582,8 +582,9 @@ function render() {
       if (k === "status") {
         const b = el("span", "badge", isDone(t.status) ? t.status : ls); b.style.background = s.color; td.append(b);
       } else {
-        td.textContent = blank(t[k]) ? "Unclear" : String(t[k]);
-        if (blank(t[k])) td.style.color = "#64748b";
+        const v = k === "pm" ? pmOf(t) : t[k];
+        td.textContent = blank(v) ? "Unclear" : String(v);
+        if (blank(v)) td.style.color = "#64748b";
         if (late && (k === (blank(t.agreedOut) ? "requestedOut" : "agreedOut"))) td.classList.add("late");
         if (k === "drafter" && blank(t[k]) && !isDone(t.status)) td.classList.add("late");
       }
@@ -629,10 +630,18 @@ function openForm(t, fromInbox) {
     else f.value = blank(v) ? "" : v;
   }
   if (!t || blank(t.dateIn)) $("f-dateIn").value = toISO(fromISOToday());
+  syncPmField();
   $("dlg").showModal();
 }
 // ---------- Project Code dropdown: Job Number / Keller Code from 📁 Folder Link ----------
 const projLabel = f => [String(f.job || "").trim(), String(f.code || "").trim()].filter(Boolean).join(" / ");
+// PM comes from 📁 Folder Link when the Project Code matches a Folder Link row
+function folderPm(project) {
+  const f = (window.ogFolderList || []).find(x => projLabel(x) === String(project || "").trim());
+  return f && String(f.pm || "").trim() ? String(f.pm).trim() : null;
+}
+const pmOf = t => folderPm(t.project) ?? t.pm;
+window.addEventListener("og:folders", () => render());
 function fillProjects(cur) {
   const sel = $("f-project"), list = (window.ogFolderList || []).filter(f => projLabel(f))
     .slice().sort((a, b) => String(a.job || "").localeCompare(String(b.job || ""), undefined, { numeric: true }));
@@ -647,10 +656,15 @@ function fillProjects(cur) {
 // Picking a project fills PM and Department if they are still empty
 $("f-project").addEventListener("change", () => {
   const o = $("f-project").selectedOptions[0]; if (!o) return;
-  if (o.dataset.pm && !$("f-pm").value.trim()) $("f-pm").value = o.dataset.pm;
+  syncPmField();
   if (o.dataset.phase === "Tender" && !$("f-department").value.trim()) $("f-department").value = "Tender";
 });
-window.addEventListener("og:folders", () => { if ($("dlg").open) fillProjects($("f-project").value); });
+function syncPmField() {
+  const pm = folderPm($("f-project").value), f = $("f-pm");
+  if (pm) { f.value = pm; f.readOnly = true; f.title = "From 📁 Folder Link — change it there"; f.style.opacity = ".7"; }
+  else { f.readOnly = false; f.title = ""; f.style.opacity = ""; }
+}
+window.addEventListener("og:folders", () => { if ($("dlg").open) { fillProjects($("f-project").value); syncPmField(); } });
 function fromISOToday() { const d = new Date(); return String(d.getDate()).padStart(2,"0") + "-" + MN[d.getMonth()] + "-" + d.getFullYear(); }
 
 $("form").addEventListener("submit", async (e) => {
@@ -984,7 +998,7 @@ $("exportBtn").onclick = () => {
   const rows = sortTasks(tasks.filter(t => drafterFilter === "All" || drafterOf(t) === drafterFilter));
   const esc = v => String(blank(v) ? "Unclear" : v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
   const head = "<tr>" + COLS.map(c => `<th style="background:#4472C4;color:#FFFFFF;font-weight:bold;text-align:center;vertical-align:middle;border:1px solid #000">${c[1]}</th>`).join("") + "</tr>";
-  const body = rows.map(t => "<tr>" + KEYS.map(k => `<td style="border:1px solid #000;vertical-align:top">${esc(k === "status" ? (isDone(t.status) ? t.status : liveStatus(t)) : t[k])}</td>`).join("") + "</tr>").join("");
+  const body = rows.map(t => "<tr>" + KEYS.map(k => `<td style="border:1px solid #000;vertical-align:top">${esc(k === "status" ? (isDone(t.status) ? t.status : liveStatus(t)) : k === "pm" ? pmOf(t) : t[k])}</td>`).join("") + "</tr>").join("");
   const html = '﻿<html><head><meta charset="utf-8"></head><body><table>' + head + body + "</table></body></html>";
   const a = el("a"); a.href = URL.createObjectURL(new Blob([html], { type: "application/vnd.ms-excel;charset=utf-8;" }));
   a.download = "Drafting_Task_List_" + fromISOToday().replace(/-/g, "") + (drafterFilter !== "All" ? "_" + drafterFilter.replace(/[^A-Za-z0-9]+/g, "_") : "") + ".xls";
@@ -1169,7 +1183,8 @@ function fromDtl(t) {
     kind: /re-?work/i.test(String(t.type || "")) ? "Re-Work" : "New",
     status: done ? "Done" : t.status === "Blocked" ? "Pending" : drafter ? "In Progress" : "In Queue",
     assignee: drafter,
-    pm: blankV(t.pm) ? "" : String(t.pm).trim(),
+    pm: (() => { const f = folders.find(x => [String(x.job || "").trim(), String(x.code || "").trim()].filter(Boolean).join(" / ") === String(t.project || "").trim());
+      return f && String(f.pm || "").trim() ? String(f.pm).trim() : (blankV(t.pm) ? "" : String(t.pm).trim()); })(),
     due: isoOf(t.agreedOut) || isoOf(t.requestedOut)
   };
 }
