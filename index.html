@@ -114,7 +114,7 @@
   @media (max-width:640px){ .top{flex-wrap:wrap} .top>div:first-child{flex:1 1 100%} .tbtns{margin-left:auto} .tab{padding:5px 10px} }
   /* ---- On-Going-Task tabs ---- */
   .ogwrap{max-width:900px;margin:0 auto}
-  .ogwrap .stats{margin:0 0 14px}
+  .ogwrap .stats{margin:0 0 14px;grid-template-columns:repeat(3,1fr) !important}
   .trow{display:flex;align-items:flex-start;gap:8px}
   .trow .t{flex:1}
   .move{display:flex;gap:4px;flex-shrink:0}
@@ -212,9 +212,7 @@
     <div class="stats">
       <div class="stat" style="border-color:var(--prog)"><b id="og-n-prog">0</b><span>In Progress</span></div>
       <div class="stat" style="border-color:#a78bfa"><b id="og-n-queue">0</b><span>In Queue</span></div>
-      <div class="stat" style="border-color:#f87171"><b id="og-n-pend">0</b><span>Pending</span></div>
-      <div class="stat" style="border-color:var(--done)"><b id="og-n-done">0</b><span>Done</span></div>
-    </div>
+      <div class="stat" style="border-color:#f87171"><b id="og-n-pend">0</b><span>Pending</span></div>    </div>
     <div id="ogList"><div class="msg">Loading…</div></div>
   </div>
 
@@ -259,10 +257,6 @@
     </div>
     <div class="row">
       <div><label>Total Dwg</label><input id="f-totalDwg" maxlength="20"></div>
-      <div><label>Estimate days to complete (days)</label><input id="f-estDays" maxlength="20"></div>
-    </div>
-    <div class="row">
-      <div><label>Start Date</label><input id="f-startDate" type="date"></div>
       <div><label>Completion Date</label><input id="f-completionDate" type="date"></div>
     </div>
     <div class="row">
@@ -420,11 +414,11 @@ const db = getFirestore(app);
 const auth = getAuth(app);
 const tasksCol = collection(db, "tasks");
 
-// The 16 report columns, in order
+// The report columns shown, in order (Estimate days + Start Date removed)
 const COLS = [
   ["project","Project Code"],["item","Item"],["department","Department"],["pic","PIC"],["drafter","Drafter"],["pm","PM"],
   ["dateIn","Date In"],["requestedOut","Requested Date Out"],["agreedOut","Agreed Date Out"],["totalDwg","Total Dwg"],
-  ["estDays","Estimate days to complete (days)"],["startDate","Start Date"],["completionDate","Completion Date"],
+  ["completionDate","Completion Date"],
   ["status","Status"],["type","New / Re-work"],["remark","Remark"]
 ];
 const KEYS = COLS.map(c => c[0]);
@@ -493,7 +487,7 @@ function renderChips() {
 }
 
 const HEAD = ["Project Code","Item","Department","PIC","Drafter","PM","Date In","Requested\nDate Out","Agreed Date\nOut",
-  "Total\nDwg","Estimate\ndays to\ncomplete\n(days)","Start Date","Completion\nDate","Status","New /\nRe-work","Remark"];
+  "Total\nDwg","Completion\nDate","Status","New /\nRe-work","Remark"];
 const WIDE = { project: "w-proj", item: "w-item", remark: "w-rem", department: "w-name", pic: "w-name", pm: "w-name", drafter: "w-dr" };
 const CENTER = ["dateIn","requestedOut","agreedOut","totalDwg","estDays","startDate","completionDate","status","type"];
 
@@ -951,7 +945,7 @@ function drawInbox() {
 $("inboxBtn").onclick = () => { drawInbox(); $("inbDlg").showModal(); };
 $("inbClose").onclick = () => $("inbDlg").close();
 
-// ---------- Export to Excel (the 16 columns) ----------
+// ---------- Export to Excel (same columns as the table) ----------
 $("exportBtn").onclick = () => {
   const rows = sortTasks(tasks.filter(t => drafterFilter === "All" || drafterOf(t) === drafterFilter));
   const esc = v => String(blank(v) ? "Unclear" : v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
@@ -1072,7 +1066,7 @@ $("authBtn").onclick = async () => {
      Same sign-in as the Task List: Keller email link for viewing, admin accounts for editing. -->
 <script type="module">
 import { getApp, initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, writeBatch, getDocs }
+import { getFirestore, collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, writeBatch, getDocs, setDoc }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -1114,8 +1108,85 @@ function alertErr(err) {
 onAuthStateChanged(auth, user => {
   isAdmin = isAdminUser(user);
   if (isStaff(user)) start(); else stop();
+  if (isAdmin) startSync(); else stopSync();
   renderAll();
 });
+
+/* ---------- Auto-update from 📨 Task List ----------
+   Runs while an admin has the app open. Every Task List item added or changed after the
+   switch-on time gets a linked On-Going task (id "dtl-<task id>"), and later changes in the
+   Task List update it. Deleting the Task List item deletes the linked On-Going task. */
+const SYNC_DOC = doc(db, "meta", "ogSync");
+let dtlTasks = null, syncStart = null, unsubD = null, unsubS = null, syncBusy = false, syncAgain = false;
+const blankV = v => v == null || String(v).trim() === "" || String(v).trim().toLowerCase() === "unclear";
+const MONS = { jan:0, feb:1, mar:2, apr:3, may:4, jun:5, jul:6, aug:7, sep:8, oct:9, nov:10, dec:11 };
+function isoOf(v) {   // "07-Dec-2026" → "2026-12-07"
+  const m = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/.exec(String(v || "").trim());
+  if (!m || MONS[m[2].toLowerCase()] === undefined) return "";
+  return m[3] + "-" + String(MONS[m[2].toLowerCase()] + 1).padStart(2, "0") + "-" + m[1].padStart(2, "0");
+}
+function fromDtl(t) {
+  const done = /^completed/i.test(String(t.status || ""));
+  const drafter = blankV(t.drafter) ? "" : String(t.drafter).trim();
+  return {
+    title: blankV(t.project) ? "(no project code)" : String(t.project).trim(),
+    remarks: [blankV(t.item) ? "" : String(t.item).trim(), blankV(t.remark) ? "" : String(t.remark).trim()].filter(Boolean).join("\n"),
+    type: /tender/i.test(String(t.department || "")) ? "Tender" : "Shop Drawing",
+    kind: /re-?work/i.test(String(t.type || "")) ? "Re-Work" : "New",
+    status: done ? "Done" : t.status === "Blocked" ? "Pending" : drafter ? "In Progress" : "In Queue",
+    assignee: drafter,
+    pm: blankV(t.pm) ? "" : String(t.pm).trim(),
+    due: isoOf(t.agreedOut) || isoOf(t.requestedOut)
+  };
+}
+function startSync() {
+  if (!unsubS) unsubS = onSnapshot(SYNC_DOC, snap => {
+    if (snap.exists() && snap.data().startMs) { syncStart = snap.data().startMs; runSync(); }
+    else setDoc(SYNC_DOC, { startMs: Date.now() }, { merge: true }).catch(err => console.error("sync switch-on", err));
+  }, err => console.error("sync", err));
+  if (!unsubD) unsubD = onSnapshot(collection(db, "tasks"), snap => {
+    dtlTasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    runSync();
+  }, err => console.error("sync tasks", err));
+}
+function stopSync() {
+  if (unsubS) { unsubS(); unsubS = null; }
+  if (unsubD) { unsubD(); unsubD = null; }
+  dtlTasks = null; syncStart = null;
+}
+async function runSync() {
+  if (!isAdmin || !dtlTasks || !tasksLoaded || syncStart == null) return;
+  if (syncBusy) { syncAgain = true; return; }
+  syncBusy = true;
+  try {
+    const linked = new Map(tasks.filter(x => x.src).map(x => [x.src, x]));
+    const live = new Set(dtlTasks.map(t => t.id));
+    const ops = [];
+    for (const t of dtlTasks) {
+      const ex = linked.get(t.id);
+      const changedMs = t.updatedAt?.toMillis?.() || 0;
+      const d = fromDtl(t), h = JSON.stringify(d);
+      if (!ex && (changedMs < syncStart || d.status === "Done")) continue;   // older items / already finished: not added
+      if (ex && ex.srcHash === h) continue;                                   // nothing new
+      if (ex) {
+        const ch = { ...d, srcHash: h, updatedAt: serverTimestamp() };
+        if (ex.status !== d.status) ch.order = Date.now();
+        ops.push(b => b.update(doc(db, TASKS, ex.id), ch));
+      } else {
+        ops.push(b => b.set(doc(db, TASKS, "dtl-" + t.id), { ...d, priority: "Medium", src: t.id, srcHash: h,
+          order: Date.now(), createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+      }
+    }
+    for (const [src, ex] of linked) if (!live.has(src)) ops.push(b => b.delete(doc(db, TASKS, ex.id)));
+    for (let i = 0; i < ops.length; i += 400) {
+      const b = writeBatch(db);
+      ops.slice(i, i + 400).forEach(f => f(b));
+      await b.commit();
+    }
+  } catch (err) { console.error("sync", err); }
+  syncBusy = false;
+  if (syncAgain) { syncAgain = false; setTimeout(runSync, 300); }
+}
 window.addEventListener("dtl:view", e => { view = e.detail; renderAll(); });
 window.ogNew = v => (v === "folders" ? openFolderForm(null) : openForm(null));
 
@@ -1131,7 +1202,7 @@ function start() {
   if (!unsubT) unsubT = onSnapshot(tasksCol, snap => {
     tasks = snap.docs.map(d => { const v = d.data();
       return { id: d.id, ...v, createdMs: v.createdAt?.toMillis?.() || 0, updatedMs: v.updatedAt?.toMillis?.() || 0 }; });
-    tasksLoaded = true; renderAll();
+    tasksLoaded = true; renderAll(); runSync();
   }, err => { unsubT = null; loadErr(err, "t"); });
   if (!unsubF) unsubF = onSnapshot(foldersCol, snap => {
     folders = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -1246,6 +1317,7 @@ function taskCard(t, s, i, prev, next) {
   }
   c.append(row);
   const meta = el("div", "meta");
+  if (t.src) { const lk = el("span", "pill", "🔗 Task List"); lk.title = "Updates automatically from the 📨 Task List"; meta.append(lk); }
   if (t.type) meta.append(el("span", "pill type", t.type));
   if (t.kind) meta.append(el("span", "pill kind-" + t.kind, t.kind === "Re-Work" ? "↻ Re-Work" : "✦ New"));
   meta.append(el("span", "pill pri-" + (t.priority || "Medium"), "● " + (t.priority || "Medium")));
