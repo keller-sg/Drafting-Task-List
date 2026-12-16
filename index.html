@@ -1156,16 +1156,14 @@ function alertErr(err) {
 onAuthStateChanged(auth, user => {
   isAdmin = isAdminUser(user);
   if (isStaff(user)) start(); else stop();
-  if (isAdmin) startSync(); else stopSync();
+  if (isAdmin) startSync(); else stopSync();   // copy-once from Task List (see runSync)
   renderAll();
 });
 
-/* ---------- Auto-update from 📨 Task List ----------
-   Runs while an admin has the app open. Every Task List item added or changed after the
-   switch-on time gets a linked On-Going task (id "dtl-<task id>"), and later changes in the
-   Task List update it. Deleting the Task List item deletes the linked On-Going task. */
+/* ---------- Copy new 📨 Task List items into On-Going-Task (once) ----------
+   Runs while an admin has the app open. Copied task id: "dtl-<task id>". List of copied ids: meta/ogSync. */
 const SYNC_DOC = doc(db, "meta", "ogSync");
-let dtlTasks = null, syncStart = null, unsubD = null, unsubS = null, syncBusy = false, syncAgain = false;
+let dtlTasks = null, copied = new Set(), syncInit = false, syncReady = false, unsubD = null, unsubS = null, syncBusy = false, syncAgain = false;
 const blankV = v => v == null || String(v).trim() === "" || String(v).trim().toLowerCase() === "unclear";
 const MONS = { jan:0, feb:1, mar:2, apr:3, may:4, jun:5, jul:6, aug:7, sep:8, oct:9, nov:10, dec:11 };
 function isoOf(v) {   // "07-Dec-2026" → "2026-12-07"
@@ -1190,8 +1188,10 @@ function fromDtl(t) {
 }
 function startSync() {
   if (!unsubS) unsubS = onSnapshot(SYNC_DOC, snap => {
-    if (snap.exists() && snap.data().startMs) { syncStart = snap.data().startMs; runSync(); }
-    else setDoc(SYNC_DOC, { startMs: Date.now() }, { merge: true }).catch(err => console.error("sync switch-on", err));
+    const d = snap.exists() ? snap.data() : {};
+    syncInit = !!d.copiedInit;
+    copied = new Set(Object.keys(d.copied || {}));
+    syncReady = true; runSync();
   }, err => console.error("sync", err));
   if (!unsubD) unsubD = onSnapshot(collection(db, "tasks"), snap => {
     dtlTasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -1201,36 +1201,30 @@ function startSync() {
 function stopSync() {
   if (unsubS) { unsubS(); unsubS = null; }
   if (unsubD) { unsubD(); unsubD = null; }
-  dtlTasks = null; syncStart = null;
+  dtlTasks = null; syncReady = false;
 }
+// COPY ONCE: each NEW Task List item is copied to On-Going-Task one time only.
+// After that the copy is managed by hand — never updated, never deleted, and not re-copied if you delete it.
 async function runSync() {
-  if (!isAdmin || !dtlTasks || !tasksLoaded || syncStart == null) return;
+  if (!isAdmin || !dtlTasks || !tasksLoaded || !syncReady) return;
   if (syncBusy) { syncAgain = true; return; }
   syncBusy = true;
   try {
-    const linked = new Map(tasks.filter(x => x.src).map(x => [x.src, x]));
-    const live = new Set(dtlTasks.map(t => t.id));
-    const ops = [];
-    for (const t of dtlTasks) {
-      const ex = linked.get(t.id);
-      const changedMs = t.updatedAt?.toMillis?.() || 0;
-      const d = fromDtl(t), h = JSON.stringify(d);
-      if (!ex && (changedMs < syncStart || d.status === "Done")) continue;   // older items / already finished: not added
-      if (ex && ex.srcHash === h) continue;                                   // nothing new
-      if (ex) {
-        const ch = { ...d, srcHash: h, updatedAt: serverTimestamp() };
-        if (ex.status !== d.status) ch.order = Date.now();
-        ops.push(b => b.update(doc(db, TASKS, ex.id), ch));
-      } else {
-        ops.push(b => b.set(doc(db, TASKS, "dtl-" + t.id), { ...d, priority: "Medium", src: t.id, srcHash: h,
-          order: Date.now(), createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+    if (!syncInit) {
+      // First run: everything already in the Task List counts as "done before", so only new items get copied
+      await setDoc(SYNC_DOC, { copiedInit: true, copied: Object.fromEntries(dtlTasks.map(t => [t.id, true])) }, { merge: true });
+    } else {
+      const already = new Set([...copied, ...tasks.filter(x => x.src).map(x => x.src)]);
+      const fresh = dtlTasks.filter(t => !already.has(t.id) && !/^completed/i.test(String(t.status || "")));
+      for (let i = 0; i < fresh.length; i += 200) {
+        const part = fresh.slice(i, i + 200), b = writeBatch(db);
+        for (const t of part)
+          b.set(doc(db, TASKS, "dtl-" + t.id), { ...fromDtl(t), priority: "Medium", src: t.id,
+            order: Date.now(), createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+        b.set(SYNC_DOC, { copied: Object.fromEntries(part.map(t => [t.id, true])) }, { merge: true });
+        await b.commit();
+        part.forEach(t => copied.add(t.id));
       }
-    }
-    for (const [src, ex] of linked) if (!live.has(src)) ops.push(b => b.delete(doc(db, TASKS, ex.id)));
-    for (let i = 0; i < ops.length; i += 400) {
-      const b = writeBatch(db);
-      ops.slice(i, i + 400).forEach(f => f(b));
-      await b.commit();
     }
   } catch (err) { console.error("sync", err); }
   syncBusy = false;
@@ -1367,7 +1361,7 @@ function taskCard(t, s, i, prev, next) {
   }
   c.append(row);
   const meta = el("div", "meta");
-  if (t.src) { const lk = el("span", "pill", "🔗 Task List"); lk.title = "Updates automatically from the 📨 Task List"; meta.append(lk); }
+  if (t.src) { const lk = el("span", "pill", "🔗 Task List"); lk.title = "Copied from the 📨 Task List — marking Done also completes it there"; meta.append(lk); }
   if (t.type) meta.append(el("span", "pill type", t.type));
   if (t.kind) meta.append(el("span", "pill kind-" + t.kind, t.kind === "Re-Work" ? "↻ Re-Work" : "✦ New"));
   meta.append(el("span", "pill pri-" + (t.priority || "Medium"), "● " + (t.priority || "Medium")));
@@ -1393,7 +1387,22 @@ function taskCard(t, s, i, prev, next) {
   return c;
 }
 async function saveChange(id, data) {
-  try { await updateDoc(doc(db, TASKS, id), { ...data, updatedAt: serverTimestamp() }); } catch (err) { alertErr(err); }
+  try {
+    await updateDoc(doc(db, TASKS, id), { ...data, updatedAt: serverTimestamp() });
+    if (data.status === "Done") await markDtlDone(tasks.find(x => x.id === id));
+  } catch (err) { alertErr(err); }
+}
+// Done in On-Going-Task → Completed in 📨 Task List (only for tasks copied from the Task List)
+const MN3 = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function todayDMY() { const d = new Date(); return String(d.getDate()).padStart(2, "0") + "-" + MN3[d.getMonth()] + "-" + d.getFullYear(); }
+async function markDtlDone(t) {
+  if (!t || !t.src) return;
+  const src = (dtlTasks || []).find(x => x.id === t.src);
+  if (!src || /^completed/i.test(String(src.status || ""))) return;   // Task List row deleted, or already completed
+  const ch = { status: "Completed", updatedAt: serverTimestamp() };
+  if (blankV(src.completionDate)) ch.completionDate = todayDMY();
+  try { await updateDoc(doc(db, "tasks", t.src), ch); }
+  catch (err) { console.error(err); alert("Marked Done here, but could not update the Task List: " + (err.message || err)); }
 }
 function fillNames(field, listId, src) {
   const names = [...new Set(src.map(x => (x[field] || "").trim()).filter(Boolean))].sort();
@@ -1431,6 +1440,7 @@ $("ogForm").addEventListener("submit", async e => {
       const old = tasks.find(x => x.id === editingId);
       if (old && old.status !== data.status) data.order = Date.now();
       await updateDoc(doc(db, TASKS, editingId), data);
+      if (data.status === "Done" && old?.status !== "Done") await markDtlDone(old);
     } else await addDoc(tasksCol, { ...data, order: Date.now(), createdAt: serverTimestamp() });
     $("ogDlg").close();
   } catch (err) { alertErr(err); }
