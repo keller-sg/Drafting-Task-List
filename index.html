@@ -144,6 +144,7 @@
   .tpick label.tc{display:flex;align-items:center;gap:8px;margin:0;padding:4px 0;font-size:14px;color:var(--text);cursor:pointer}
   .tpick input{width:auto;margin:0}
   .tchip{margin:0 0 4px;white-space:nowrap}
+  .ftbl td.nowrap{white-space:nowrap;word-break:normal}
   .ftbl th.sortable{cursor:pointer;user-select:none}
   .ftbl th.sortable:hover{color:var(--text)}
   .ftbl th.sorted{color:var(--accent)}
@@ -1573,7 +1574,7 @@ function renderFolders() {
     const tdPh = el("td");
     if (f.phase) tdPh.append(el("span", "pill ph-" + f.phase, f.phase));
     const ts = splitTypes(f.ptype);
-    const tdType = el("td", "", ts.map(typeShort).join(", "));   // one line, e.g. "CG, JG, RFG"
+    const tdType = el("td", "nowrap", ts.map(typeShort).join(", "));   // one line, e.g. "CG, JG, RFG"
     tdType.title = ts.map(t => t + (typeGroup(t) !== "Other" ? " — " + typeGroup(t) : "")).join("\n");   // full names on hover
     tr.append(tdJob, el("td", "", f.code || ""), el("td", "", f.pm || ""), tdPh, tdType);
     const ops = el("td", "ops");
