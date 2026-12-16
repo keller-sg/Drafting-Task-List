@@ -1562,7 +1562,7 @@ function renderFolders() {
   body.replaceChildren();
   if (!rows.length) { body.append(rowMsg(q || $("fTypeFilter")?.value ? "No match" : (isAdmin ? "No folders yet. Tap + to add one." : "No folders yet."))); return; }
   for (const f of rows) {
-    const tr = el("tr"), tdJob = el("td", "job"), link = (f.link || "").trim();
+    const tr = el("tr"), tdJob = el("td", "job nowrap"), link = (f.link || "").trim();
     if (/^https:\/\//i.test(link)) {
       const a = el("a", "", (f.job || "(no number)") + " ↗");
       a.href = link; a.target = "_blank"; a.rel = "noopener noreferrer"; a.title = link;
