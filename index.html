@@ -1572,11 +1572,9 @@ function renderFolders() {
     }
     const tdPh = el("td");
     if (f.phase) tdPh.append(el("span", "pill ph-" + f.phase, f.phase));
-    const tdType = el("td");
-    for (const t of splitTypes(f.ptype)) {
-      const c = el("div", "tchip", typeShort(t)); c.title = t + (typeGroup(t) !== "Other" ? " — " + typeGroup(t) : "");   // full name on hover
-      tdType.append(c);
-    }
+    const ts = splitTypes(f.ptype);
+    const tdType = el("td", "", ts.map(typeShort).join(", "));   // one line, e.g. "CG, JG, RFG"
+    tdType.title = ts.map(t => t + (typeGroup(t) !== "Other" ? " — " + typeGroup(t) : "")).join("\n");   // full names on hover
     tr.append(tdJob, el("td", "", f.code || ""), el("td", "", f.pm || ""), tdPh, tdType);
     const ops = el("td", "ops");
     if (isAdmin) {
