@@ -99,23 +99,37 @@
   .inbrow b{font-size:14px}
   .inbrow small{color:var(--muted);display:block;margin-top:3px;word-break:break-word}
   .nbadge{background:var(--over);color:#fff;border-radius:999px;padding:0 7px;font-size:12px;margin-left:4px;font-weight:700}
-  #gate{max-width:420px;margin:40px auto;background:var(--card);border-radius:16px;padding:22px}
-  #gate h2{margin:0 0 6px;font-size:18px}
-  #gate .note{font-size:13px;color:var(--muted);margin:10px 0 0;line-height:1.45}
-  #gate .note.ok{color:var(--done)} #gate .note.bad{color:#fca5a5}
-  #gate .gbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
-  #gate .link{background:none;border:none;color:var(--accent);cursor:pointer;font-size:13px;padding:0;margin-top:10px}
-  body.locked main, body.locked .admin, body.locked #exportBtn{display:none !important}
-  body:not(.locked) #gate{display:none}
-  #pasteZone{margin-top:12px;border:2px dashed var(--line);border-radius:12px;padding:14px;text-align:center;font-size:13px;color:var(--muted);cursor:text;outline:none}
-  #pasteZone:focus{border-color:var(--accent);color:var(--text)}
-  #pasteZone a{color:var(--accent)}
-  #pasteOut{margin-top:8px}
-  #pasteOut .improw{cursor:pointer}
+  #pickDlg{width:min(620px,94vw)}
+  #picZone{margin-top:12px;border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center;font-size:13px;color:var(--muted);cursor:text;outline:none}
+  #picZone:focus{border-color:var(--accent);color:var(--text)}
+  #picZone a{color:var(--accent)}
+  #picMsg{font-size:13px;margin-top:10px;color:var(--muted)} #picMsg.bad{color:#fca5a5} #picMsg.ok{color:var(--done)}
   @media (max-width:520px){.stats{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
 <body class="locked">
+<style>
+  #gate{display:none;max-width:420px;margin:60px auto;background:#1e293b;color:#e2e8f0;border-radius:16px;padding:22px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  body.locked > *:not(#gate):not(script):not(style){display:none !important}
+  body.locked #gate{display:block}
+  #gate h2{margin:0 0 6px;font-size:18px}
+  #gate .gsub{font-size:13px;color:#94a3b8}
+  #gate label{display:block;font-size:12px;color:#94a3b8;margin:12px 0 4px}
+  #gate input{width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;font-size:15px}
+  #gate .gbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  #gate .gb{border:1px solid #334155;background:#273449;color:#e2e8f0;border-radius:10px;padding:9px 14px;font-size:14px;cursor:pointer}
+  #gate .gb.p{background:#38bdf8;color:#0f172a;border-color:#38bdf8;font-weight:600}
+  #gate .gl{background:none;border:none;color:#38bdf8;cursor:pointer;font-size:12px;padding:0;margin:12px 14px 0 0}
+  #gate .gn{font-size:13px;margin-top:10px;color:#94a3b8;line-height:1.45} #gate .gn.bad{color:#fca5a5} #gate .gn.ok{color:#34d399}
+</style>
+<div id="gate">
+  <h2 id="g-title">🔒 Keller staff only</h2>
+  <div class="gsub" id="g-sub">Type your @keller.com email. We'll send a sign-in link to your Outlook — no password needed.</div>
+  <label>Keller email</label><input id="g-email" type="email" placeholder="name@keller.com" autocomplete="email">
+  <div class="gbtns"><button class="gb p" id="g-send">📧 Send me a sign-in link</button></div>
+  <div class="gn" id="g-msg"></div>
+  <button class="gl" id="g-admin">Admin login</button>
+</div>
 <header>
   <div class="top">
     <div>
@@ -123,23 +137,14 @@
       <div class="sub" id="updated">Connecting…</div>
     </div>
     <div class="tbtns">
-      <button class="btn admin" id="accessBtn" title="Who can view this list">👥 Access</button>
       <button class="btn admin" id="inboxBtn" title="Tasks read from your email by Power Automate">📨 Inbox<span class="nbadge" id="inbCount" hidden></span></button>
-      <button class="btn admin" id="importBtn" title="Import a Drafting Task Report (.html)">📥 Import</button>
+      <button class="btn admin" id="importBtn" title="Import a report file, or paste a picture of a task table">📥 Import</button>
       <button class="btn" id="exportBtn" title="Download as Excel">⬇ Excel</button>
       <button class="btn" id="authBtn">Admin login</button>
     </div>
   </div>
   <input type="file" id="importFile" accept=".html,.htm,.txt,.json" hidden>
 </header>
-
-<div id="gate">
-  <h2>🔒 Invited people only</h2>
-  <div class="sub">Type your email. If it is on the access list, the task list opens.</div>
-  <label>Email</label><input id="g-email" type="email" placeholder="name@keller.com" autocomplete="email">
-  <div class="gbtns"><button class="btn primary" id="g-login">View task list</button></div>
-  <div class="note" id="g-msg"></div>
-</div>
 
 <main>
   <input class="search" id="search" placeholder="🔍 Search project, item, PIC, drafter, PM, remark…">
@@ -196,6 +201,18 @@
   <datalist id="drafterList"></datalist>
 </dialog>
 
+<dialog id="pickDlg">
+  <h3 style="margin:0 0 4px">📥 Import</h3>
+  <div class="sub">Load a Drafting Task Report file, or paste a picture of a task table (e.g. a screenshot of the table in an email).</div>
+  <div class="actions" style="margin-top:12px"><button type="button" class="btn" id="pickFile">📄 Choose report file (.html)</button></div>
+  <div id="picZone" tabindex="0">🖼️ Click here, then paste a picture (<b>Ctrl+V</b>)<br>
+    <small>Table with headings like Project Code · Item · Department · PIC · PM · Date In · Requested Date Out · Remarks.
+    <a href="#" id="picPick">Or choose an image file</a></small></div>
+  <input type="file" id="picFile" accept="image/*" hidden>
+  <div class="note" id="picMsg"></div>
+  <div class="actions" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn" id="pickClose">Close</button></div>
+</dialog>
+
 <dialog id="impDlg">
   <h3 style="margin:0 0 4px">Import preview</h3>
   <div class="sub" id="impInfo"></div>
@@ -220,29 +237,12 @@
   </div>
 </dialog>
 
-<dialog id="accDlg">
-  <h3 style="margin:0 0 4px">👥 Who can view this list</h3>
-  <div class="sub">Only these emails can see the task list (after they sign in and verify their email). Removing someone blocks them straight away.</div>
-  <div class="row" style="grid-template-columns:1fr auto;align-items:end">
-    <div><label>Add email</label><input id="acc-email" type="email" placeholder="name@keller.com"></div>
-    <button type="button" class="btn primary" id="acc-add">＋ Add</button>
-  </div>
-  <div id="pasteZone" tabindex="0">📋 Paste here (<b>Ctrl+V</b>) a screenshot of an email's To / Cc — or the copied text.<br>
-    <small>Only <b>@keller.com</b> addresses are picked up. <a href="#" id="pastePick">Or choose an image file</a></small></div>
-  <input type="file" id="pasteFile" accept="image/*" hidden>
-  <div id="pasteOut"></div>
-  <div class="implist" id="accList"></div>
-  <div class="actions" style="justify-content:flex-end;margin-top:14px">
-    <button type="button" class="btn" id="accClose">Close</button>
-  </div>
-</dialog>
-
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, collection, onSnapshot, setDoc, deleteDoc, doc, getDoc, getDocs, serverTimestamp, writeBatch }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut, onAuthStateChanged,
-  signInAnonymously }
+  sendSignInLinkToEmail, isSignInWithEmailLink, signInWithEmailLink }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 const firebaseConfig = {
@@ -253,7 +253,10 @@ const firebaseConfig = {
   messagingSenderId: "524346583466",
   appId: "1:524346583466:web:42d177bda06b223270e3d3"
 };
-const ADMIN_EMAIL = "azlan5075@gmail.com";   // must match firestore.rules
+// ADMINS — can add / edit / delete. To add an admin: put their email here AND in firestore.rules (isAdmin).
+// Admins sign in with Google (Admin login) or with the Keller email link.
+const ADMINS = ["azlan5075@gmail.com", "azlan.amir@keller.com"];
+const isAdminUser = u => !!u && u.emailVerified && ADMINS.includes(String(u.email || "").toLowerCase());
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
@@ -507,7 +510,157 @@ function parseReport(text) {
   if (!Array.isArray(d.tasks)) throw new Error("No task list found in this file");
   return d;
 }
-$("importBtn").onclick = () => $("importFile").click();
+$("importBtn").onclick = () => { picMsg(""); $("pickDlg").showModal(); };
+$("pickFile").onclick = () => { $("pickDlg").close(); $("importFile").click(); };
+$("pickClose").onclick = () => $("pickDlg").close();
+
+// ---------- Import from a PICTURE of a task table (read in the browser, rows go to 📨 Inbox for checking) ----------
+function picMsg(t, kind) { const m = $("picMsg"); m.textContent = t; m.className = "note " + (kind || ""); }
+let tessLoading = null;
+function loadTesseract() {
+  if (window.Tesseract) return Promise.resolve();
+  return tessLoading ||= new Promise((ok, bad) => {
+    const sc = document.createElement("script");
+    sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+    sc.onload = ok; sc.onerror = () => bad(new Error("Could not load the picture reader (check internet)")); document.head.append(sc);
+  });
+}
+// Enlarge 2x, then make every area "dark text on light background" (handles white text on dark table cells)
+async function prepTableImage(blob) {
+  const img = await createImageBitmap(blob), K = 2, R = 40, S = 2.2;
+  const w = img.width * K, h = img.height * K;
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(img, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h), px = d.data, L = new Uint8Array(w * h);
+  for (let i = 0, j = 0; j < L.length; i += 4, j++) L[j] = (0.299 * px[i] + 0.587 * px[i+1] + 0.114 * px[i+2]) | 0;
+  const I = new Uint32Array((w + 1) * (h + 1));            // integral image for the local average
+  for (let y = 0; y < h; y++) { let row = 0; for (let x = 0; x < w; x++) { row += L[y*w+x]; I[(y+1)*(w+1)+x+1] = I[y*(w+1)+x+1] + row; } }
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - R), y1 = Math.min(h, y + R + 1);
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - R), x1 = Math.min(w, x + R + 1);
+      const m = (I[y1*(w+1)+x1] - I[y0*(w+1)+x1] - I[y1*(w+1)+x0] + I[y0*(w+1)+x0]) / ((y1-y0)*(x1-x0));
+      const a = L[y*w+x], o = m < 128 ? 255 - a : a, bg = m < 128 ? 255 - m : m;
+      const v = Math.max(0, Math.min(255, 255 - (bg - o) * S)), k = (y*w+x) * 4;
+      px[k] = px[k+1] = px[k+2] = v;
+    }
+  }
+  g.putImageData(d, 0, 0);
+  return new Promise(r => c.toBlob(r, "image/png"));
+}
+// words: [{t,x0,y0,x1,y1}] → { rows: [ {project,item,...} ], error }
+function parseTableWords(words) {
+  const W = words.filter(w => /[A-Za-z0-9&]/.test(w.t)).map(w => ({ ...w, cx: (w.x0 + w.x1) / 2, cy: (w.y0 + w.y1) / 2, h: w.y1 - w.y0, lt: w.t.toLowerCase().replace(/[^a-z0-9-]/g, "") }));
+  const hdr = W.find((w, i) => w.lt === "project" && W.some(v => v.lt === "item" && Math.abs(v.cy - w.cy) < w.h * 1.5));
+  if (!hdr) return { error: "Could not find the table headings (Project Code, Item…)." };
+  const lh = hdr.h;
+  const band = W.filter(w => w.cy > hdr.cy - lh * 1.6 && w.cy < hdr.cy + lh * 1.4 && w.x0 >= hdr.x0 - lh);
+  band.sort((a, b) => a.x0 - b.x0 || a.cy - b.cy);
+  const cols = []; const used = new Set();
+  const add = (key, w) => { if (used.has(key)) return; used.add(key); cols.push({ key, x: w.cx, x0: w.x0 }); };
+  const map = { project: "project", item: "item", items: "item", department: "department", dept: "department", pic: "pic", incharge: "pic",
+    drafter: "drafter", pm: "pm", requested: "requestedOut", agreed: "agreedOut", total: "totalDwg", dwg: "totalDwg",
+    "new": "type", "re-work": "type", rework: "type", type: "type", remark: "remark", remarks: "remark", status: "status",
+    start: "startDate", completion: "completionDate", estimate: "estDays" };
+  for (const w of band) {
+    if (w.lt === "date") {
+      const nx = band.find(v => v !== w && v.x0 > w.x1 && v.x0 - w.x1 < lh * 2 && Math.abs(v.cy - w.cy) < lh * 0.6);
+      if (nx && nx.lt === "in") add("dateIn", w);
+      continue;
+    }
+    const k = map[w.lt] || (w.lt.startsWith("req") || w.lt.startsWith("rq") ? "requestedOut" : w.lt.startsWith("rem") ? "remark"
+      : w.lt.startsWith("depart") ? "department" : w.lt.includes("total") || w.lt.includes("dwg") ? "totalDwg"
+      : w.lt.includes("rework") || w.lt.includes("re-work") ? "type" : w.lt.startsWith("draft") ? "drafter" : w.lt.startsWith("incharg") ? "pic" : null);
+    if (k) add(k, w);
+  }
+  if (!used.has("project") || !used.has("item")) return { error: "Could not find the table headings (Project Code, Item…)." };
+  cols.sort((a, b) => a.x - b.x);
+  // column boundaries: from each heading's left edge, to the next heading's left edge (minus a little)
+  const bounds = cols.map((c, i) => [i === 0 ? -1e9 : (cols[i - 1].x + c.x) / 2, i === cols.length - 1 ? 1e9 : (c.x + cols[i + 1].x) / 2]);
+  const headBottom = Math.max(...band.map(w => w.y1));
+  let body = W.filter(w => w.cy > headBottom).sort((a, b) => a.cy - b.cy || a.x0 - b.x0);
+  // drop "noise" lines (table borders read as letters): group into lines, remove lines with low average confidence
+  const lines = [];
+  for (const w of body) { const L = lines.find(l => Math.abs(l.cy - w.cy) < lh * 0.35); if (L) L.w.push(w); else lines.push({ cy: w.cy, w: [w] }); }
+  body = lines.filter(l => l.w.reduce((s, w) => s + (w.c ?? 100), 0) / l.w.length >= 45).flatMap(l => l.w).sort((a, b) => a.cy - b.cy || a.x0 - b.x0);
+  // stop at the first big vertical gap (end of the table)
+  const keep = []; let last = null;
+  for (const w of body) { if (last != null && w.cy - last > lh * 2.6) break; keep.push(w); last = Math.max(last ?? w.cy, w.cy); }
+  body = keep;
+  const colOf = w => cols.findIndex((c, i) => w.cx >= bounds[i][0] && w.cx < bounds[i][1]);
+  const pIdx = cols.findIndex(c => c.key === "project");
+  // row anchors = lines of words in the Project Code column that look like a code
+  const anchors = [];
+  for (const w of body.filter(w => colOf(w) === pIdx && /[0-9]/.test(w.t)))
+    if (!anchors.length || w.cy - anchors[anchors.length - 1] > lh * 1.2) anchors.push(w.cy);
+  if (!anchors.length) return { error: "Found the headings but no rows with a project code." };
+  const cells = anchors.map(() => ({}));
+  for (const w of body) {
+    let r = 0; for (let i = 0; i < anchors.length; i++) if (w.cy >= anchors[i] - lh * 1.6) r = i;
+    const ci = colOf(w); if (ci < 0) continue;
+    (cells[r][cols[ci].key] ||= []).push(w);
+  }
+  const rows = cells.map(c => Object.fromEntries(Object.entries(c).map(([k, ws]) => {
+    ws.sort((a, b) => (Math.abs(a.cy - b.cy) < lh * 0.5 ? 0 : a.cy - b.cy) || a.x0 - b.x0);   // line by line, left to right
+    return [k, ws.map(w => w.t).join(" ").replace(/\s+/g, " ").trim()];
+  })));
+  return { rows, cols: cols.map(c => c.key) };
+}
+
+function normDate(v) {
+  const t = String(v || "").trim(); if (!t) return "";
+  let m = /^(\d{1,2})[\s\-\/.]*([A-Za-z]{3})[A-Za-z]*[\s\-\/.,]*(\d{2,4})$/.exec(t);
+  if (m) { const mon = m[2][0].toUpperCase() + m[2].slice(1,3).toLowerCase(); const y = m[3].length === 2 ? "20" + m[3] : m[3];
+    if (MON[mon] !== undefined) return m[1].padStart(2, "0") + "-" + mon + "-" + y; }
+  m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/.exec(t);
+  if (m) { const y = m[3].length === 2 ? "20" + m[3] : m[3]; return m[1].padStart(2, "0") + "-" + MN[+m[2] - 1] + "-" + y; }
+  return t;
+}
+async function importPicture(blob) {
+  picMsg("🔎 Reading the picture… (first time takes a few seconds)");
+  try {
+    await loadTesseract();
+    const worker = await Tesseract.createWorker("eng"), pic = await prepTableImage(blob);
+    // Read twice with two layout modes ("sparse text" and "auto") and keep the one that filled more cells
+    let res = null, best = -1;
+    for (const psm of ["11", "3"]) {
+      await worker.setParameters({ tessedit_pageseg_mode: psm });
+      const { data } = await worker.recognize(pic, {}, { blocks: true });
+      const words = [];
+      for (const b of data.blocks || []) for (const p of b.paragraphs) for (const l of p.lines) for (const wd of l.words)
+        words.push({ t: wd.text, c: wd.confidence, x0: wd.bbox.x0, y0: wd.bbox.y0, x1: wd.bbox.x1, y1: wd.bbox.y1 });
+      const r = parseTableWords(words);
+      const score = r.rows ? r.rows.length * 10 + r.rows.reduce((n, x) => n + Object.keys(x).length, 0) : 0;
+      if (score > best) { best = score; res = r; }
+    }
+    await worker.terminate();
+    if (res.error) return picMsg(res.error + " Try a clearer screenshot that includes the heading row.", "bad");
+    const now = new Date().toISOString(), b = writeBatch(db);
+    for (const r of res.rows) {
+      const t = {};
+      for (const k of KEYS) if (r[k]) t[k] = DATE_KEYS.includes(k) ? normDate(r[k]) : r[k];
+      if (t.type) t.type = /re/i.test(t.type) ? "Re-work" : (/new/i.test(t.type) ? "New" : t.type);
+      b.set(doc(collection(db, "inbox")), { ...t, emailSubject: "From pasted picture", receivedAt: now, status: "pending" });
+    }
+    await b.commit();
+    picMsg(`✅ Read ${res.rows.length} row(s) — opening 📨 Inbox. Check each one (pictures can be misread), then ✔ Approve.`, "ok");
+    setTimeout(() => { $("pickDlg").close(); drawInbox(); $("inbDlg").showModal(); }, 900);
+  } catch (err) { picMsg("Could not read the picture: " + (err.code === "permission-denied" ? "not allowed — publish the new Firestore rules." : (err.message || err)), "bad"); }
+}
+$("picZone").onclick = () => $("picZone").focus();
+$("picZone").addEventListener("paste", (e) => {
+  const img = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith("image/"));
+  e.preventDefault();
+  if (img) importPicture(img.getAsFile()); else picMsg("That was text, not a picture. Copy a screenshot (Win+Shift+S) and paste again.", "bad");
+});
+$("picPick").onclick = (e) => { e.preventDefault(); $("picFile").click(); };
+$("picFile").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) importPicture(f); };
+// Admin shortcut: paste a picture anywhere on the page (when no box is open)
+document.addEventListener("paste", (e) => {
+  if (!isAdmin || document.querySelector("dialog[open]") || /INPUT|TEXTAREA/.test(document.activeElement?.tagName || "")) return;
+  const img = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith("image/"));
+  if (img) { e.preventDefault(); picMsg(""); $("pickDlg").showModal(); importPicture(img.getAsFile()); }
+});
 let IMP = [];   // rows waiting in the preview
 $("importFile").onchange = async (e) => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
@@ -620,105 +773,6 @@ function drawInbox() {
 $("inboxBtn").onclick = () => { drawInbox(); $("inbDlg").showModal(); };
 $("inbClose").onclick = () => $("inbDlg").close();
 
-// ---------- Access list (admin only) ----------
-let access = [], stopAccess = null;
-function watchAccess(on) {
-  if (stopAccess) { stopAccess(); stopAccess = null; }
-  access = []; drawAccess();
-  if (!on) return;
-  stopAccess = onSnapshot(collection(db, "allowed"), (snap) => {
-    access = snap.docs.map(d => d.id).sort(); drawAccess();
-  }, (err) => console.error("allowed", err));
-}
-function drawAccess() {
-  const box = $("accList"); box.replaceChildren();
-  box.append(el("h4", "", `${access.length} people can view`));
-  if (!access.length) box.append(el("div", "msg", "Nobody yet — add emails above."));
-  for (const em of access) {
-    const row = el("div", "improw"); row.style.cursor = "default"; row.style.alignItems = "center";
-    const x = el("button", "ebtn xbtn", "✖"); x.title = "Remove access";
-    x.onclick = async () => { try { await deleteDoc(doc(db, "allowed", em)); } catch (err) { alertErr(err); } };
-    const name = el("div", "", em); name.style.flex = "1";
-    row.append(name, x); box.append(row);
-  }
-}
-$("acc-add").onclick = async () => {
-  const list = $("acc-email").value.toLowerCase().split(/[\s,;]+/).filter(okEmail);
-  if (!list.length) return alert("Type an email (you can paste several, separated by commas).");
-  try {
-    const b = writeBatch(db);
-    list.forEach(em => b.set(doc(db, "allowed", em), { addedAt: serverTimestamp() }));
-    await b.commit(); $("acc-email").value = "";
-  } catch (err) { alertErr(err); }
-};
-$("acc-email").addEventListener("keydown", e => { if (e.key === "Enter") $("acc-add").click(); });
-
-// ---- Paste a screenshot (or text) of an email header → pick out the @keller.com addresses ----
-const DOMAIN_RX = /[a-z0-9._%+-]+@keller\.com/gi;
-function emailsFrom(text) {
-  const t = String(text).replace(/\s*@\s*/g, "@")                 // "name @ keller.com" → "name@keller.com"
-    .replace(/@ke[l1I|]{2}er\s*\.\s*c[o0](rn|m)/gi, "@keller.com"); // common OCR slips: ke11er, .corn
-  return [...new Set((t.match(DOMAIN_RX) || []).map(x => x.toLowerCase().replace(/^[._-]+/, "")))];
-}
-let tessLoading = null;
-function loadTesseract() {
-  if (window.Tesseract) return Promise.resolve();
-  return tessLoading ||= new Promise((ok, bad) => {
-    const sc = document.createElement("script");
-    sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
-    sc.onload = ok; sc.onerror = () => bad(new Error("Could not load the text reader")); document.head.append(sc);
-  });
-}
-async function prepImage(blob) {     // enlarge, grey, dark text on white → better reading
-  const img = await createImageBitmap(blob), k = 3;
-  const c = document.createElement("canvas"); c.width = img.width * k; c.height = img.height * k;
-  const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(img, 0, 0, c.width, c.height);
-  const d = g.getImageData(0, 0, c.width, c.height), px = d.data; let sum = 0;
-  for (let i = 0; i < px.length; i += 4) { const y = 0.299*px[i] + 0.587*px[i+1] + 0.114*px[i+2]; px[i] = px[i+1] = px[i+2] = y; sum += y; }
-  if (sum / (px.length / 4) < 128) for (let i = 0; i < px.length; i += 4) px[i] = px[i+1] = px[i+2] = 255 - px[i];
-  g.putImageData(d, 0, 0);
-  return new Promise(r => c.toBlob(r, "image/png"));
-}
-function showFound(list, note) {
-  const out = $("pasteOut"); out.replaceChildren();
-  if (!list.length) { out.append(el("div", "note bad", note || "No @keller.com email found. Try a clearer / bigger screenshot.")); return; }
-  const box = el("div", "implist"); box.style.marginTop = "0";
-  box.append(el("h4", "", `Found ${list.length} — untick any that are wrong`));
-  const picks = list.map(em => {
-    const lab = el("label", "improw"), cb = el("input"); cb.type = "checkbox";
-    const has = access.includes(em); cb.checked = !has;
-    const txt = el("div", "", em); if (has) txt.append(el("small", "", "  (already has access)"));
-    lab.append(cb, txt); box.append(lab); return [em, cb];
-  });
-  const go = el("button", "btn primary", "＋ Add ticked"); go.style.marginTop = "8px";
-  go.onclick = async () => {
-    const add = picks.filter(([, cb]) => cb.checked).map(([em]) => em);
-    if (!add.length) return alert("Nothing ticked.");
-    try { const b = writeBatch(db); add.forEach(em => b.set(doc(db, "allowed", em), { addedAt: serverTimestamp() })); await b.commit();
-      out.replaceChildren(el("div", "note ok", `✅ Added ${add.length}.`)); } catch (err) { alertErr(err); }
-  };
-  out.append(box, go);
-}
-async function readImage(blob) {
-  $("pasteOut").replaceChildren(el("div", "note", "🔎 Reading the picture… (first time takes a few seconds)"));
-  try {
-    await loadTesseract();
-    const { data } = await Tesseract.recognize(await prepImage(blob), "eng");
-    showFound(emailsFrom(data.text));
-  } catch (err) { showFound([], "Could not read the picture: " + (err.message || err)); }
-}
-$("pasteZone").addEventListener("paste", (e) => {
-  e.preventDefault();
-  const items = [...(e.clipboardData?.items || [])], img = items.find(i => i.type.startsWith("image/"));
-  if (img) return readImage(img.getAsFile());
-  showFound(emailsFrom(e.clipboardData.getData("text/plain")));
-});
-$("pasteZone").onclick = () => $("pasteZone").focus();
-$("pastePick").onclick = (e) => { e.preventDefault(); $("pasteFile").click(); };
-$("pasteFile").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) readImage(f); };
-$("accessBtn").onclick = () => { drawAccess(); $("pasteOut").replaceChildren(); $("accDlg").showModal(); };
-$("accClose").onclick = () => $("accDlg").close();
-
 // ---------- Export to Excel (the 16 columns) ----------
 $("exportBtn").onclick = () => {
   const rows = sortTasks(tasks.filter(t => drafterFilter === "All" || drafterOf(t) === drafterFilter));
@@ -748,76 +802,90 @@ function watchTasks(on) {
   });
 }
 
-// ---------- Viewer access: type an email that is on the access list ----------
-const okEmail = e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(e || ""));
-function gmsg(text, kind) { const m = $("g-msg"); m.textContent = text; m.className = "note " + (kind || ""); }
-let viewerEmail = null;
-async function checkViewer(user) {      // returns the email if this browser already has a valid pass
-  try {
-    const d = await getDoc(doc(db, "sessions", user.uid));
-    if (!d.exists()) return null;
-    await getDocs(tasksCol);              // fails if the email was removed from the list
-    return d.data().email;
-  } catch (e) { return null; }
-}
-$("g-login").onclick = async () => {
-  const email = $("g-email").value.trim().toLowerCase();
-  if (!okEmail(email)) return gmsg("Please type your email.", "bad");
-  $("g-login").disabled = true; gmsg("Checking…");
-  try {
-    if (!auth.currentUser) await signInAnonymously(auth);
-    await setDoc(doc(db, "sessions", auth.currentUser.uid), { email, at: serverTimestamp() });
-    try { localStorage.setItem("viewerEmail", email); } catch (e) {}
-    viewerEmail = email; gmsg("");
-    openView(email);
-  } catch (e) {
-    gmsg(e.code === "permission-denied" ? "This email is not on the access list. Please ask Azlan to add you." : "Error: " + (e.message || e), "bad");
-  }
-  $("g-login").disabled = false;
-};
-$("g-email").addEventListener("keydown", e => { if (e.key === "Enter") $("g-login").click(); });
-try { $("g-email").value = localStorage.getItem("viewerEmail") || ""; } catch (e) {}
-
-function openView(email) {
-  document.body.classList.remove("locked");
-  watchTasks(true);
-  $("authBtn").textContent = "Logout";
-  $("authBtn").title = "Viewing as " + email;
-}
-
 // ---------- Admin login ----------
-onAuthStateChanged(auth, async (user) => {
-  isAdmin = !!user && user.email === ADMIN_EMAIL;
-  let canView = isAdmin;
-  if (user && user.isAnonymous) {
-    const v = await checkViewer(user);
-    viewerEmail = viewerEmail || v;
-    canView = !!viewerEmail;
+
+// ---------- Keller staff sign-in: email link to their Outlook (no password) ----------
+const KELLER_RX = /@keller\.com$/i;
+const isKellerUser = u => !!u && u.emailVerified && KELLER_RX.test(u.email || "");
+const gmsg = (t, kind) => { const m = document.getElementById("g-msg"); m.textContent = t; m.className = "gn " + (kind || ""); };
+const gEmail = () => document.getElementById("g-email").value.trim().toLowerCase();
+const pageUrl = () => location.origin + location.pathname;
+let dataStarted = false, finishing = false;
+function lockGate(msg) { document.body.classList.add("locked"); if (msg) gmsg(msg, "bad"); }
+function openGate() { document.body.classList.remove("locked"); if (!dataStarted) { dataStarted = true; startData(); } }
+function dataDenied(err) { if (err && err.code === "permission-denied") { lockGate("Access denied. Please sign in again with your Keller email."); return true; } return false; }
+const niceErr = e => ({
+  "auth/quota-exceeded": "Today's sign-in link limit is used up. Please try again tomorrow, or ask Azlan.",
+  "auth/invalid-action-code": "This link is old or was already used. Please send yourself a new link.",
+  "auth/expired-action-code": "This link has expired. Please send yourself a new link.",
+  "auth/invalid-email": "That email doesn't look right.",
+  "auth/too-many-requests": "Too many tries. Wait a few minutes."
+}[e.code] || ("Error: " + (e.message || e)));
+async function googleLogin() {
+  const p = new GoogleAuthProvider();
+  try { await signInWithPopup(auth, p); }
+  catch (err) { if (String(err.code).includes("popup-blocked")) return signInWithRedirect(auth, p);
+    if (!String(err.code).includes("popup-closed") && !String(err.code).includes("cancelled")) alert(err.message); }
+}
+async function finishLink(email) {
+  finishing = true; gmsg("Signing you in…");
+  try {
+    await signInWithEmailLink(auth, email, location.href);
+    try { localStorage.removeItem("signInEmail"); localStorage.setItem("lastEmail", email); } catch (e) {}
+    history.replaceState(null, "", pageUrl());
+    gmsg(""); onAuthChange(auth.currentUser);
+  } catch (e) { gmsg(niceErr(e), "bad"); history.replaceState(null, "", pageUrl()); }
+  finishing = false;
+}
+document.getElementById("g-send").onclick = async () => {
+  const email = gEmail();
+  if (!KELLER_RX.test(email)) return gmsg("Please use your @keller.com email.", "bad");
+  if (isSignInWithEmailLink(auth, location.href)) return finishLink(email);   // opened the link on another device
+  const btn = document.getElementById("g-send"); btn.disabled = true; gmsg("Sending…");
+  try {
+    await sendSignInLinkToEmail(auth, email, { url: pageUrl(), handleCodeInApp: true });
+    try { localStorage.setItem("signInEmail", email); } catch (e) {}
+    gmsg("✅ Link sent to " + email + ". Open your Keller Outlook and click the link (check Junk too). It will open this page and sign you in.", "ok");
+  } catch (e) { gmsg(niceErr(e), "bad"); }
+  btn.disabled = false;
+};
+document.getElementById("g-email").addEventListener("keydown", e => { if (e.key === "Enter") document.getElementById("g-send").click(); });
+document.getElementById("g-admin").onclick = googleLogin;
+try { document.getElementById("g-email").value = localStorage.getItem("lastEmail") || localStorage.getItem("signInEmail") || ""; } catch (e) {}
+// Arrived from the link in Outlook?
+if (isSignInWithEmailLink(auth, location.href)) {
+  let saved = null; try { saved = localStorage.getItem("signInEmail"); } catch (e) {}
+  if (saved) finishLink(saved);
+  else {   // link opened in a different browser → ask to confirm the email
+    document.getElementById("g-title").textContent = "✉️ Confirm your email";
+    document.getElementById("g-sub").textContent = "You opened the sign-in link on a different browser. Type the same @keller.com email to finish.";
+    document.getElementById("g-send").textContent = "Finish sign-in";
   }
+}
+function onAuthChange(user) {
+  if (user && user.providerData.some(p => p.providerId === "google.com") && !isAdminUser(user)) {
+    alert("Signed in as " + user.email + " — not the admin account. Keller staff: use the Keller email box.");
+    signOut(auth); return;
+  }
+  const ok = isAdminUser(user) || isKellerUser(user);
+  if (ok) openGate(); else if (!finishing) lockGate();
+  onAccess();
+}
+onAuthStateChanged(auth, onAuthChange);
+function startData() { watchTasks(true); }
+function onAccess() {
+  const user = auth.currentUser;
+  isAdmin = isAdminUser(user);
   document.body.classList.toggle("is-admin", isAdmin);
-  document.body.classList.toggle("locked", !canView);
-  watchTasks(canView);
   watchInbox(isAdmin);
-  watchAccess(isAdmin);
   $("fab").style.display = isAdmin ? "block" : "none";
-  $("authBtn").textContent = canView ? "Logout" : "Admin login";
-  $("authBtn").title = isAdmin ? "Admin: " + user.email : (canView ? "Viewing as " + viewerEmail : "Admin sign-in (Google)");
-  $("updated").textContent = canView ? $("updated").textContent : "Invited people only — type your email";
-  if (user && !user.isAnonymous && !isAdmin) {
-    alert("Signed in as " + user.email + " — this Google account is not the admin. Viewers: just type your email in the box.");
-    signOut(auth);
-  }
+  $("authBtn").textContent = user ? "Logout" : "Admin login";
+  $("authBtn").title = user ? "Signed in as " + user.email : "";
   render();
-});
+}
 $("authBtn").onclick = async () => {
-  if (auth.currentUser && (isAdmin || viewerEmail)) { viewerEmail = null; return signOut(auth); }
-  const provider = new GoogleAuthProvider();
-  try { await signInWithPopup(auth, provider); }
-  catch (err) {
-    if (err.code === "auth/popup-blocked" || err.code === "auth/operation-not-supported-in-this-environment")
-      return signInWithRedirect(auth, provider);
-    if (err.code !== "auth/popup-closed-by-user" && err.code !== "auth/cancelled-popup-request") alertErr(err);
-  }
+  if (auth.currentUser) { await signOut(auth); return location.reload(); }
+  googleLogin();
 };
 </script>
 </body>
