@@ -220,13 +220,10 @@
   <div id="folderView" class="ogwrap" hidden>
     <div class="ogtools ogcopy" hidden><button class="btn primary ogCopyBtn" type="button">⇪ Copy data from the old On-Going-Task app</button></div>
     <div class="ognote ogCopyMsg"></div>
-    <div class="ogtools" id="ftools" style="display:none">
-      <button class="btn" id="pasteXlBtn" type="button">📋 Paste from Excel</button>
-    </div>
     <div class="tblwrap">
       <table class="ftbl">
-        <thead><tr><th class="sortable" data-key="job">Job Number</th><th class="sortable" data-key="code">Keller Code</th><th class="sortable" data-key="pm">Project Manager</th><th class="sortable" data-key="phase">Tender / Operation</th><th></th></tr></thead>
-        <tbody id="fbody"><tr><td colspan="5" class="empty">Loading…</td></tr></tbody>
+        <thead><tr><th class="sortable" data-key="job">Job Number</th><th class="sortable" data-key="code">Keller Code</th><th class="sortable" data-key="pm">Project Manager</th><th class="sortable" data-key="phase">Tender / Operation</th><th class="sortable" data-key="ptype">Type</th><th></th></tr></thead>
+        <tbody id="fbody"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody>
       </table>
     </div>
   </div>
@@ -356,8 +353,11 @@
       <div><label>Keller Code</label><input id="ff-code" maxlength="60"></div>
       <div><label>Project Manager</label><input id="ff-pm" maxlength="80" list="dl-pm"></div>
     </div>
-    <label>Tender / Operation</label>
-    <select id="ff-phase"><option>Operation</option><option>Tender</option></select>
+    <div class="row">
+      <div><label>Tender / Operation</label>
+        <select id="ff-phase"><option>Operation</option><option>Tender</option></select></div>
+      <div><label>Type</label><input id="ff-ptype" maxlength="80" list="dl-ptype" placeholder="e.g. Vibro, DSM, Grouting"></div>
+    </div>
     <label>Folder link (optional)</label>
     <input id="ff-link" maxlength="500" placeholder="https://… (SharePoint / OneDrive) or \\server\folder">
     <div class="actions" style="justify-content:flex-end;margin-top:16px">
@@ -387,6 +387,7 @@
 </dialog>
 <datalist id="dl-assignee"></datalist>
 <datalist id="dl-pm"></datalist>
+<datalist id="dl-ptype"></datalist>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -665,7 +666,7 @@ function setView(v) {
   $("ogtView").hidden = v !== "ogt";
   $("folderView").hidden = v !== "folders";
   $("search").placeholder = { dtl: "🔍 Search project, item, PIC, drafter, PM, remark…",
-    ogt: "🔍 Search task, person, PM, remarks…", folders: "🔍 Search job number, Keller code, PM…" }[v];
+    ogt: "🔍 Search task, person, PM, remarks…", folders: "🔍 Search job number, Keller code, PM, type…" }[v];
   $("fab").title = { dtl: "Add task", ogt: "Add On-Going task", folders: "Add folder" }[v];
   window.dispatchEvent(new CustomEvent("dtl:view", { detail: v }));
 }
@@ -1398,7 +1399,7 @@ document.querySelectorAll(".ftbl th.sortable").forEach(th => th.onclick = () => 
 });
 function rowMsg(text, isErr) {
   const tr = el("tr"), td = el("td", "empty" + (isErr ? " err" : ""), text);
-  td.colSpan = 5; tr.append(td); return tr;
+  td.colSpan = 6; tr.append(td); return tr;
 }
 function copyText(text, btn) {
   const done = () => { const o = btn.textContent; btn.textContent = "✓ Copied"; setTimeout(() => (btn.textContent = o), 1200); };
@@ -1407,11 +1408,10 @@ function copyText(text, btn) {
 }
 function renderFolders() {
   const body = $("fbody"); if (!body) return;
-  $("ftools").style.display = isAdmin ? "flex" : "none";
   if (!foldersLoaded) return;
   const q = $("search").value.trim().toLowerCase();
   const rows = folders
-    .filter(f => !q || [f.job, f.code, f.pm, f.phase, f.link].some(v => (v || "").toLowerCase().includes(q)))
+    .filter(f => !q || [f.job, f.code, f.pm, f.phase, f.ptype, f.link].some(v => (v || "").toLowerCase().includes(q)))
     .sort((a, b) => {
       const A = (a[fSort.key] || "").trim(), B = (b[fSort.key] || "").trim();
       if (!A !== !B) return A ? -1 : 1;
@@ -1437,7 +1437,7 @@ function renderFolders() {
     }
     const tdPh = el("td");
     if (f.phase) tdPh.append(el("span", "pill ph-" + f.phase, f.phase));
-    tr.append(tdJob, el("td", "", f.code || ""), el("td", "", f.pm || ""), tdPh);
+    tr.append(tdJob, el("td", "", f.code || ""), el("td", "", f.pm || ""), tdPh, el("td", "", f.ptype || ""));
     const ops = el("td", "ops");
     if (isAdmin) {
       const e = el("button", "", "✏️"); e.title = "Edit"; e.type = "button"; e.onclick = () => openFolderForm(f);
@@ -1454,7 +1454,8 @@ function openFolderForm(f) {
   editingFolderId = f ? f.id : null;
   $("fTitle").textContent = f ? "Edit folder" : "Add folder";
   $("ff-job").value = f?.job || ""; $("ff-code").value = f?.code || ""; $("ff-pm").value = f?.pm || "";
-  $("ff-link").value = f?.link || ""; $("ff-phase").value = f?.phase || "Operation";
+  $("ff-link").value = f?.link || ""; $("ff-phase").value = f?.phase || "Operation"; $("ff-ptype").value = f?.ptype || "";
+  fillNames("ptype", "dl-ptype", folders);
   fillNames("pm", "dl-pm", [...tasks, ...folders]);
   $("fDlg").showModal();
 }
@@ -1462,7 +1463,7 @@ $("fCancel").onclick = () => $("fDlg").close();
 $("fForm").addEventListener("submit", async e => {
   e.preventDefault();
   const data = { job: $("ff-job").value.trim(), code: $("ff-code").value.trim(), pm: $("ff-pm").value.trim(),
-    link: $("ff-link").value.trim(), phase: $("ff-phase").value, updatedAt: serverTimestamp() };
+    link: $("ff-link").value.trim(), phase: $("ff-phase").value, ptype: $("ff-ptype").value.trim(), updatedAt: serverTimestamp() };
   if (!data.job) return;
   $("fSave").disabled = true;
   try {
@@ -1578,7 +1579,8 @@ xlBox.addEventListener("paste", e => {
   if (!rows.length) { $("xlStatus").textContent = "Nothing to read. Copy the cells in Excel and paste again."; $("xlStatus").className = "xlmsg err"; xlRows = []; renderPreview(); return; }
   analyse(rows); renderPreview();
 });
-$("pasteXlBtn").onclick = () => { xlRows = []; xlMap = []; $("xlStatus").textContent = ""; renderPreview(); $("xlDlg").showModal(); };
+// Paste from Excel button removed (Dec 2026) — dialog kept but not shown
+const openXl = () => { xlRows = []; xlMap = []; $("xlStatus").textContent = ""; renderPreview(); $("xlDlg").showModal(); };
 $("xlCancel").onclick = () => $("xlDlg").close();
 $("xlImport").onclick = async () => {
   const recs = buildRecords(); if (!recs.length) return;
