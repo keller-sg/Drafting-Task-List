@@ -134,6 +134,16 @@
   .ftbl td{padding:10px;border-top:1px solid var(--line);vertical-align:top;word-break:break-word}
   .ftbl a{color:var(--accent);font-weight:600;text-decoration:none}
   .ftbl .job{font-weight:600}
+  .ftypebar{display:flex;align-items:center;gap:8px;margin:0 0 10px}
+  .ftypebar label{color:var(--muted);font-size:13px;margin:0}
+  .ftypebar select{background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:14px;width:auto;max-width:100%}
+  .tgrp{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+  .tnote{font-weight:400;color:var(--muted);font-size:11px}
+  .tpick{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--card2)}
+  .tpick .tg{font-size:11px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:.04em;margin:8px 0 2px}
+  .tpick label.tc{display:flex;align-items:center;gap:8px;margin:0;padding:4px 0;font-size:14px;color:var(--text);cursor:pointer}
+  .tpick input{width:auto;margin:0}
+  .tchip{margin:0 0 6px}
   .ftbl th.sortable{cursor:pointer;user-select:none}
   .ftbl th.sortable:hover{color:var(--text)}
   .ftbl th.sorted{color:var(--accent)}
@@ -220,6 +230,7 @@
   <div id="folderView" class="ogwrap" hidden>
     <div class="ogtools ogcopy" hidden><button class="btn primary ogCopyBtn" type="button">⇪ Copy data from the old On-Going-Task app</button></div>
     <div class="ognote ogCopyMsg"></div>
+    <div class="ftypebar"><label for="fTypeFilter">Type</label><select id="fTypeFilter"></select></div>
     <div class="tblwrap">
       <table class="ftbl">
         <thead><tr><th class="sortable" data-key="job">Job Number</th><th class="sortable" data-key="code">Keller Code</th><th class="sortable" data-key="pm">Project Manager</th><th class="sortable" data-key="phase">Tender / Operation</th><th class="sortable" data-key="ptype">Type</th><th></th></tr></thead>
@@ -356,8 +367,9 @@
     <div class="row">
       <div><label>Tender / Operation</label>
         <select id="ff-phase"><option>Operation</option><option>Tender</option></select></div>
-      <div><label>Type</label><input id="ff-ptype" maxlength="80" list="dl-ptype" placeholder="e.g. Vibro, DSM, Grouting"></div>
     </div>
+    <label>Type <span class="tnote">(tick one or more)</span></label>
+    <div id="ff-ptype" class="tpick"></div>
     <label>Folder link (optional)</label>
     <input id="ff-link" maxlength="500" placeholder="https://… (SharePoint / OneDrive) or \\server\folder">
     <div class="actions" style="justify-content:flex-end;margin-top:16px">
@@ -1406,12 +1418,77 @@ function copyText(text, btn) {
   if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done, () => prompt("Copy this path:", text));
   else prompt("Copy this path:", text);
 }
+// Keller ASEAN techniques (kellerasean.com/expertise/techniques), grouped
+const TYPE_GROUPS = [
+  ["Ground improvement", ["Vibro compaction","Vibro stone columns","Vibro concrete columns","Dynamic compaction","Dynamic replacement","Rapid impact compaction (RIC)","Dry soil mixing","Mass mixing","Wet soil mixing"]],
+  ["Wharf construction (Marine)", ["Wharf construction"]],
+  ["Grouting", ["Cavity grouting","Compaction grouting","Jet grouting","Permeation grouting","Rock / fissure grouting"]],
+  ["Deep foundations", ["Micropiles","Bored piles"]],
+  ["Earth retention", ["Anchors","Wet soil mixing (Earth retention)"]],
+];
+function typeGroup(t) {
+  t = (t || "").trim().toLowerCase(); if (!t) return "";
+  for (const [g, list] of TYPE_GROUPS) if (list.some(x => x.toLowerCase() === t)) return g;
+  return "Other";
+}
+function splitTypes(v) { return (v || "").split(/\s*[,;]\s*/).map(x => x.trim()).filter(Boolean); }
+function fillTypePicker(box, current) {
+  const chosen = splitTypes(current), lc = chosen.map(x => x.toLowerCase());
+  const kids = [];
+  const add = (t) => {
+    const l = el("label", "tc"), cb = document.createElement("input");
+    cb.type = "checkbox"; cb.value = t; cb.checked = lc.includes(t.toLowerCase());
+    l.append(cb, document.createTextNode(t)); kids.push(l);
+  };
+  for (const [g, list] of TYPE_GROUPS) { kids.push(el("div", "tg", g)); list.forEach(add); }
+  const others = [...new Set([...folders.flatMap(f => splitTypes(f.ptype)), ...chosen].filter(t => typeGroup(t) === "Other"))].sort();
+  if (others.length) { kids.push(el("div", "tg", "Other (old entries)")); others.forEach(add); }
+  box.replaceChildren(...kids);
+}
+function pickedTypes(box) { return [...box.querySelectorAll("input:checked")].map(c => c.value).join(", "); }
+function fillTypeSelect(sel, current) {
+  const opts = [new Option("— Select type —", "")];
+  const groups = TYPE_GROUPS.map(([g, list]) => {
+    const og = document.createElement("optgroup"); og.label = g;
+    list.forEach(t => og.append(new Option(t, t))); return og;
+  });
+  const others = [...new Set(folders.map(f => (f.ptype || "").trim()).filter(t => t && typeGroup(t) === "Other"))].sort();
+  if (current && typeGroup(current) === "Other" && !others.includes(current)) others.push(current);
+  sel.replaceChildren(...opts, ...groups);
+  if (others.length) { const og = document.createElement("optgroup"); og.label = "Other (old entries)"; others.forEach(t => og.append(new Option(t, t))); sel.append(og); }
+  sel.value = current || "";
+}
+function fillTypeFilter() {
+  const sel = $("fTypeFilter"); if (!sel) return;
+  const cur = sel.value;
+  const kids = [new Option("All types", "")];
+  for (const [g, list] of TYPE_GROUPS) {
+    const og = document.createElement("optgroup"); og.label = g;
+    if (list.length > 1) og.append(new Option("All " + g, "g:" + g));
+    list.forEach(t => og.append(new Option(t, "t:" + t)));
+    kids.push(og);
+  }
+  const og = document.createElement("optgroup"); og.label = "Other";
+  og.append(new Option("Other / old entries", "g:Other"), new Option("No type yet", "none"));
+  kids.push(og);
+  sel.replaceChildren(...kids);
+  sel.value = [...sel.options].some(o => o.value === cur) ? cur : "";
+}
+function typeMatch(f) {
+  const v = $("fTypeFilter")?.value || ""; if (!v) return true;
+  const ts = splitTypes(f.ptype);
+  if (v === "none") return !ts.length;
+  if (v.startsWith("g:")) return ts.some(t => typeGroup(t) === v.slice(2));
+  return ts.some(t => t.toLowerCase() === v.slice(2).toLowerCase());
+}
+fillTypeFilter();
+$("fTypeFilter").addEventListener("change", renderFolders);
 function renderFolders() {
   const body = $("fbody"); if (!body) return;
   if (!foldersLoaded) return;
   const q = $("search").value.trim().toLowerCase();
   const rows = folders
-    .filter(f => !q || [f.job, f.code, f.pm, f.phase, f.ptype, f.link].some(v => (v || "").toLowerCase().includes(q)))
+    .filter(f => typeMatch(f) && (!q || [f.job, f.code, f.pm, f.phase, f.ptype, splitTypes(f.ptype).map(typeGroup).join(" "), f.link].some(v => (v || "").toLowerCase().includes(q))))
     .sort((a, b) => {
       const A = (a[fSort.key] || "").trim(), B = (b[fSort.key] || "").trim();
       if (!A !== !B) return A ? -1 : 1;
@@ -1424,7 +1501,7 @@ function renderFolders() {
     th.textContent = th.textContent.replace(/ [▲▼]$/, "") + (on ? (fSort.dir === 1 ? " ▲" : " ▼") : "");
   });
   body.replaceChildren();
-  if (!rows.length) { body.append(rowMsg(q ? "No match" : (isAdmin ? "No folders yet. Tap + to add one." : "No folders yet."))); return; }
+  if (!rows.length) { body.append(rowMsg(q || $("fTypeFilter")?.value ? "No match" : (isAdmin ? "No folders yet. Tap + to add one." : "No folders yet."))); return; }
   for (const f of rows) {
     const tr = el("tr"), tdJob = el("td", "job"), link = (f.link || "").trim();
     if (/^https:\/\//i.test(link)) {
@@ -1437,7 +1514,13 @@ function renderFolders() {
     }
     const tdPh = el("td");
     if (f.phase) tdPh.append(el("span", "pill ph-" + f.phase, f.phase));
-    tr.append(tdJob, el("td", "", f.code || ""), el("td", "", f.pm || ""), tdPh, el("td", "", f.ptype || ""));
+    const tdType = el("td");
+    for (const t of splitTypes(f.ptype)) {
+      const c = el("div", "tchip", t); const g = typeGroup(t);
+      if (g !== "Other") c.append(el("span", "tgrp", g));
+      tdType.append(c);
+    }
+    tr.append(tdJob, el("td", "", f.code || ""), el("td", "", f.pm || ""), tdPh, tdType);
     const ops = el("td", "ops");
     if (isAdmin) {
       const e = el("button", "", "✏️"); e.title = "Edit"; e.type = "button"; e.onclick = () => openFolderForm(f);
@@ -1454,8 +1537,8 @@ function openFolderForm(f) {
   editingFolderId = f ? f.id : null;
   $("fTitle").textContent = f ? "Edit folder" : "Add folder";
   $("ff-job").value = f?.job || ""; $("ff-code").value = f?.code || ""; $("ff-pm").value = f?.pm || "";
-  $("ff-link").value = f?.link || ""; $("ff-phase").value = f?.phase || "Operation"; $("ff-ptype").value = f?.ptype || "";
-  fillNames("ptype", "dl-ptype", folders);
+  $("ff-link").value = f?.link || ""; $("ff-phase").value = f?.phase || "Operation";
+  fillTypePicker($("ff-ptype"), f?.ptype || "");
   fillNames("pm", "dl-pm", [...tasks, ...folders]);
   $("fDlg").showModal();
 }
@@ -1463,7 +1546,7 @@ $("fCancel").onclick = () => $("fDlg").close();
 $("fForm").addEventListener("submit", async e => {
   e.preventDefault();
   const data = { job: $("ff-job").value.trim(), code: $("ff-code").value.trim(), pm: $("ff-pm").value.trim(),
-    link: $("ff-link").value.trim(), phase: $("ff-phase").value, ptype: $("ff-ptype").value.trim(), updatedAt: serverTimestamp() };
+    link: $("ff-link").value.trim(), phase: $("ff-phase").value, ptype: pickedTypes($("ff-ptype")), updatedAt: serverTimestamp() };
   if (!data.job) return;
   $("fSave").disabled = true;
   try {
