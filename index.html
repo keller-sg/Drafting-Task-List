@@ -349,8 +349,8 @@
       <div><label>Project Manager</label><input id="og-pm" maxlength="80" list="dl-pm"></div>
     </div>
     <div class="row">
+      <div><label>PIC</label><input id="og-pic" maxlength="80" list="dl-pic"></div>
       <div><label>Due date</label><input id="og-due" type="date"></div>
-      <div></div>
     </div>
     <label>Remarks</label>
     <textarea id="og-remarks" rows="3" maxlength="1000"></textarea>
@@ -405,6 +405,7 @@
 <datalist id="dl-assignee"></datalist>
 <datalist id="dl-pm"></datalist>
 <datalist id="dl-ptype"></datalist>
+<datalist id="dl-pic"></datalist>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -1199,6 +1200,7 @@ function fromDtl(t) {
     kind: /re-?work/i.test(String(t.type || "")) ? "Re-Work" : "New",
     status: done ? "Done" : t.status === "Blocked" ? "Pending" : drafter ? "In Progress" : "In Queue",
     assignee: drafter,
+    pic: blankV(t.pic) ? "" : String(t.pic).trim(),
     pm: (() => { const f = folders.find(x => [String(x.job || "").trim(), String(x.code || "").trim()].filter(Boolean).join(" / ") === String(t.project || "").trim());
       return f && String(f.pm || "").trim() ? String(f.pm).trim() : (blankV(t.pm) ? "" : String(t.pm).trim()); })(),
     due: isoOf(t.agreedOut) || isoOf(t.requestedOut)
@@ -1211,15 +1213,10 @@ function startSync() {
     copied = new Set(Object.keys(d.copied || {}));
     syncReady = true; runSync();
   }, err => console.error("sync", err));
-  if (!unsubD) unsubD = onSnapshot(collection(db, "tasks"), snap => {
-    dtlTasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    runSync();
-  }, err => console.error("sync tasks", err));
 }
 function stopSync() {
   if (unsubS) { unsubS(); unsubS = null; }
-  if (unsubD) { unsubD(); unsubD = null; }
-  dtlTasks = null; syncReady = false;
+  syncReady = false;
 }
 // COPY ONCE: each NEW Task List item is copied to On-Going-Task one time only.
 // After that the copy is managed by hand — never updated, never deleted, and not re-copied if you delete it.
@@ -1260,6 +1257,11 @@ function loadErr(err, box) {
   else $("ogList").replaceChildren(el("div", "msg err", msg));
 }
 function start() {
+  // 📨 Task List rows: used for live PIC on copied tasks, and for copying new items (admin)
+  if (!unsubD) unsubD = onSnapshot(collection(db, "tasks"), snap => {
+    dtlTasks = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    render(); runSync();
+  }, err => console.error("task list", err));
   if (!unsubT) unsubT = onSnapshot(tasksCol, snap => {
     tasks = snap.docs.map(d => { const v = d.data();
       return { id: d.id, ...v, createdMs: v.createdAt?.toMillis?.() || 0, updatedMs: v.updatedAt?.toMillis?.() || 0 }; });
@@ -1272,6 +1274,7 @@ function start() {
   }, err => { unsubF = null; loadErr(err, "f"); });
 }
 function stop() {
+  if (unsubD) { unsubD(); unsubD = null; } dtlTasks = null;
   if (unsubT) { unsubT(); unsubT = null; }
   if (unsubF) { unsubF(); unsubF = null; }
   tasks = []; folders = []; tasksLoaded = foldersLoaded = false;
@@ -1343,6 +1346,13 @@ async function moveTask(t, neighbour) {
   full.forEach((x, k) => { if (x.order !== k * 10) batch.update(doc(db, TASKS, x.id), { order: k * 10 }); });
   try { await batch.commit(); } catch (err) { alertErr(err); }
 }
+// PIC for a copied task follows the 📨 Task List row; manual tasks use their own PIC
+function livePic(t) {
+  if (!t.src || !dtlTasks) return null;
+  const s = dtlTasks.find(x => x.id === t.src);
+  return s && !blankV(s.pic) ? String(s.pic).trim() : null;
+}
+const picOf = t => livePic(t) ?? (t.pic || "");
 function render() {
   const list = $("ogList"); if (!list) return;
   if (!tasksLoaded) return;
@@ -1351,7 +1361,7 @@ function render() {
   for (const s of STATUSES) {
     const all = tasks.filter(t => (t.status || "Pending") === s.key);
     const counter = $("og-n-" + s.id); if (counter) counter.textContent = all.length;
-    const items = sortTasks(all.filter(t => !q || [t.title, t.type, t.kind, t.assignee, t.pm, t.remarks].some(v => (v || "").toLowerCase().includes(q))));
+    const items = sortTasks(all.filter(t => !q || [t.title, t.type, t.kind, t.assignee, picOf(t), t.pm, t.remarks].some(v => (v || "").toLowerCase().includes(q))));
     const sec = el("section"), h = el("h2"), dot = el("span", "dot"); dot.style.background = s.color;
     h.append(dot, s.key + " ", el("span", "count", `(${items.length})`));
     const body = el("div");
@@ -1384,6 +1394,7 @@ function taskCard(t, s, i, prev, next) {
   if (t.kind) meta.append(el("span", "pill kind-" + t.kind, t.kind === "Re-Work" ? "↻ Re-Work" : "✦ New"));
   meta.append(el("span", "pill pri-" + (t.priority || "Medium"), "● " + (t.priority || "Medium")));
   if (t.assignee) meta.append(el("span", "pill", "👤 " + t.assignee));
+  if (picOf(t)) meta.append(el("span", "pill", "PIC: " + picOf(t)));
   if (t.pm) meta.append(el("span", "pill", "PM: " + t.pm));
   if (t.due) meta.append(el("span", "pill" + (isOverdue(t) ? " overdue" : ""), (isOverdue(t) ? "⚠ Overdue " : "📅 ") + fmtDate(t.due)));
   if (t.updatedMs) meta.append(el("span", "", "Updated " + new Date(t.updatedMs).toLocaleString("en-GB", { day:"numeric", month:"short", hour:"2-digit", minute:"2-digit" })));
@@ -1437,6 +1448,10 @@ function openForm(t) {
   $("og-priority").value = t?.priority || "Medium";
   $("og-assignee").value = t?.assignee || "";
   $("og-pm").value = t?.pm || "";
+  const lp = t ? livePic(t) : null, pf = $("og-pic");
+  pf.value = t ? picOf(t) : "";
+  pf.readOnly = !!lp; pf.style.opacity = lp ? ".7" : ""; pf.title = lp ? "From the 📨 Task List — change it there" : "";
+  fillNames("pic", "dl-pic", [...tasks, ...(dtlTasks || [])].filter(x => !blankV(x.pic)));
   $("og-due").value = t?.due || "";
   $("og-remarks").value = t?.remarks || "";
   fillNames("assignee", "dl-assignee", tasks);
@@ -1448,7 +1463,7 @@ $("ogForm").addEventListener("submit", async e => {
   const data = {
     title: $("og-title").value.trim(), type: $("og-type").value, kind: $("og-kind").value,
     status: $("og-status").value, priority: $("og-priority").value,
-    assignee: $("og-assignee").value.trim(), pm: $("og-pm").value.trim(),
+    assignee: $("og-assignee").value.trim(), pm: $("og-pm").value.trim(), pic: $("og-pic").value.trim(),
     due: $("og-due").value, remarks: $("og-remarks").value.trim(), updatedAt: serverTimestamp()
   };
   if (!data.title) return;
