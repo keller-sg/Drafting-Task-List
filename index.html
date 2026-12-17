@@ -252,7 +252,7 @@
     <h3 id="dlgTitle" style="margin:0 0 4px">Add task</h3>
     <div class="row">
       <div><label>Project Code * <span class="tnote">(Job Number / Keller Code from 📁 Folder Link)</span></label><select id="f-project" required></select></div>
-      <div><label>Department</label><input id="f-department" list="deptList" maxlength="60"></div>
+      <div><label>Department</label><select id="f-department"></select></div>
     </div>
     <label>Item *</label>
     <input id="f-item" required maxlength="300">
@@ -286,7 +286,6 @@
       <button type="submit" class="btn primary" id="saveBtn">Save</button>
     </div>
   </form>
-  <datalist id="deptList"><option>Design</option><option>Tender</option><option>Operation</option><option>Engineering</option><option>Operations</option></datalist>
   <datalist id="drafterList"></datalist>
 </dialog>
 
@@ -631,6 +630,7 @@ function openForm(t, fromInbox) {
   for (const k of KEYS) {
     const f = $("f-" + k), v = t ? t[k] : "";
     if (k === "project") { fillProjects(blank(v) ? "" : String(v)); continue; }
+    if (k === "department") { fillDepts(blank(v) ? "" : String(v)); continue; }
     if (DATE_KEYS.includes(k)) f.value = toISO(v);
     else if (f.tagName === "SELECT") f.value = blank(v) ? (k === "status" ? "In Progress" : "New") : v;
     else f.value = blank(v) ? "" : v;
@@ -648,6 +648,16 @@ function folderPm(project) {
 }
 const pmOf = t => folderPm(t.project) ?? t.pm;
 window.addEventListener("og:folders", () => render());
+// Department: only these three
+const DEPTS = ["Business Development", "Engineering", "Operations"];
+function fillDepts(cur) {
+  const sel = $("f-department"), opts = [new Option("— Select department —", "")];
+  const hit = DEPTS.find(d => d.toLowerCase() === String(cur || "").trim().toLowerCase());
+  if (cur && !hit) opts.push(new Option(cur + "  (old — please pick one below)", cur));   // keeps older values like "Design"
+  DEPTS.forEach(d => opts.push(new Option(d, d)));
+  sel.replaceChildren(...opts);
+  sel.value = hit || cur || "";
+}
 function fillProjects(cur) {
   const sel = $("f-project"), list = (window.ogFolderList || []).filter(f => projLabel(f))
     .slice().sort((a, b) => String(a.job || "").localeCompare(String(b.job || ""), undefined, { numeric: true }));
@@ -663,7 +673,6 @@ function fillProjects(cur) {
 $("f-project").addEventListener("change", () => {
   const o = $("f-project").selectedOptions[0]; if (!o) return;
   syncPmField();
-  if (o.dataset.phase === "Tender" && !$("f-department").value.trim()) $("f-department").value = "Tender";
 });
 function syncPmField() {
   const pm = folderPm($("f-project").value), f = $("f-pm");
@@ -1196,7 +1205,7 @@ function fromDtl(t) {
   return {
     title: blankV(t.project) ? "(no project code)" : String(t.project).trim(),
     remarks: [blankV(t.item) ? "" : String(t.item).trim(), blankV(t.remark) ? "" : String(t.remark).trim()].filter(Boolean).join("\n"),
-    type: /tender/i.test(String(t.department || "")) ? "Tender" : "Shop Drawing",
+    type: /tender|business/i.test(String(t.department || "")) ? "Tender" : "Shop Drawing",
     kind: /re-?work/i.test(String(t.type || "")) ? "Re-Work" : "New",
     status: done ? "Done" : t.status === "Blocked" ? "Pending" : drafter ? "In Progress" : "In Queue",
     assignee: drafter,
