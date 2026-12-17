@@ -338,8 +338,8 @@
 <dialog id="ogDlg" style="width:min(520px,94vw)">
   <form id="ogForm" method="dialog">
     <h3 id="ogDlgTitle" style="margin:0 0 4px">Add task</h3>
-    <label>Task *</label>
-    <input id="og-title" required maxlength="200">
+    <label>Task * <span class="tnote">(Job Number / Keller Code from 📁 Folder Link)</span></label>
+    <select id="og-title" required></select>
     <div class="row">
       <div><label>Type</label>
         <select id="og-type"><option>Tender</option><option>Shop Drawing</option><option>As-Built</option><option>Draft/Info</option></select></div>
@@ -1382,7 +1382,7 @@ function render() {
   for (const s of STATUSES) {
     const all = tasks.filter(t => (t.status || "Pending") === s.key);
     const counter = $("og-n-" + s.id); if (counter) counter.textContent = all.length;
-    const items = sortTasks(all.filter(t => !q || [t.title, t.type, t.kind, t.assignee, picOf(t), t.pm, t.remarks].some(v => (v || "").toLowerCase().includes(q))));
+    const items = sortTasks(all.filter(t => !q || [t.title, t.type, t.kind, t.assignee, picOf(t), ogPmOf(t), t.remarks].some(v => (v || "").toLowerCase().includes(q))));
     const sec = el("section"), h = el("h2"), dot = el("span", "dot"); dot.style.background = s.color;
     h.append(dot, s.key + " ", el("span", "count", `(${items.length})`));
     const body = el("div");
@@ -1416,7 +1416,7 @@ function taskCard(t, s, i, prev, next) {
   meta.append(el("span", "pill pri-" + (t.priority || "Medium"), "● " + (t.priority || "Medium")));
   if (t.assignee) meta.append(el("span", "pill", "👤 " + t.assignee));
   if (picOf(t)) meta.append(el("span", "pill", "PIC: " + picOf(t)));
-  if (t.pm) meta.append(el("span", "pill", "PM: " + t.pm));
+  if (ogPmOf(t)) meta.append(el("span", "pill", "PM: " + ogPmOf(t)));
   if (t.due) meta.append(el("span", "pill" + (isOverdue(t) ? " overdue" : ""), (isOverdue(t) ? "⚠ Overdue " : "📅 ") + fmtDate(t.due)));
   if (t.updatedMs) meta.append(el("span", "", "Updated " + new Date(t.updatedMs).toLocaleString("en-GB", { day:"numeric", month:"short", hour:"2-digit", minute:"2-digit" })));
   c.append(meta);
@@ -1458,17 +1458,41 @@ function fillNames(field, listId, src) {
   const names = [...new Set(src.map(x => (x[field] || "").trim()).filter(Boolean))].sort();
   $(listId).replaceChildren(...names.map(n => { const o = document.createElement("option"); o.value = n; return o; }));
 }
+// Task dropdown: Job Number / Keller Code from 📁 Folder Link
+const ogLabel = f => [String(f.job || "").trim(), String(f.code || "").trim()].filter(Boolean).join(" / ");
+function fillOgTasks(cur) {
+  const sel = $("og-title"), list = folders.filter(f => ogLabel(f))
+    .slice().sort((a, b) => String(a.job || "").localeCompare(String(b.job || ""), undefined, { numeric: true }));
+  const opts = [new Option(list.length ? "— Select project —" : "No projects yet — add them in 📁 Folder Link", "")];
+  const labels = list.map(ogLabel);
+  if (cur && !labels.includes(cur)) opts.push(new Option(cur + "  (not in Folder Link)", cur));   // keeps older task names
+  list.forEach(f => { const o = new Option(ogLabel(f), ogLabel(f)); o.dataset.pm = f.pm || ""; opts.push(o); });
+  sel.replaceChildren(...opts);
+  sel.value = cur || "";
+}
+// Project Manager comes from 📁 Folder Link when the Task matches a Folder Link row
+function ogFolderPm(title) {
+  const f = folders.find(x => ogLabel(x) === String(title || "").trim());
+  return f && String(f.pm || "").trim() ? String(f.pm).trim() : null;
+}
+const ogPmOf = t => ogFolderPm(t.title) ?? (t.pm || "");
+function syncOgPm() {
+  const pm = ogFolderPm($("og-title").value), f = $("og-pm");
+  if (pm) { f.value = pm; f.readOnly = true; f.style.opacity = ".7"; f.title = "From 📁 Folder Link — change it there"; }
+  else { f.readOnly = false; f.style.opacity = ""; f.title = ""; }
+}
+$("og-title").addEventListener("change", syncOgPm);
 function openForm(t) {
   if (!isAdmin) return;
   editingId = t ? t.id : null;
   $("ogDlgTitle").textContent = t ? "Edit task" : "Add On-Going task";
-  $("og-title").value = t?.title || "";
+  fillOgTasks(t?.title || "");
   $("og-type").value = t?.type || "Shop Drawing";
   $("og-kind").value = t?.kind || "New";
   $("og-status").value = t?.status || "In Queue";
   $("og-priority").value = t?.priority || "Medium";
   $("og-assignee").value = t?.assignee || "";
-  $("og-pm").value = t?.pm || "";
+  $("og-pm").value = t ? ogPmOf(t) : "";
   const lp = t ? livePic(t) : null, pf = $("og-pic");
   pf.value = t ? picOf(t) : "";
   pf.readOnly = !!lp; pf.style.opacity = lp ? ".7" : ""; pf.title = lp ? "From the 📨 Task List — change it there" : "";
@@ -1477,6 +1501,7 @@ function openForm(t) {
   $("og-remarks").value = t?.remarks || "";
   fillNames("assignee", "dl-assignee", tasks);
   fillNames("pm", "dl-pm", [...tasks, ...folders]);
+  syncOgPm();
   $("ogDlg").showModal();
 }
 $("ogForm").addEventListener("submit", async e => {
