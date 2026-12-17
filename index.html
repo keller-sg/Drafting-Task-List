@@ -115,9 +115,16 @@
   .tab{border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:999px;padding:5px 12px;font-size:13px;cursor:pointer}
   .tab.on{background:var(--accent);color:#0f172a;border-color:var(--accent);font-weight:600}
   body:not([data-view="dtl"]) .dtlonly{display:none !important}
+  body[data-view="folders"]{overflow:hidden;padding-bottom:0}
   @media (max-width:640px){ .top{flex-wrap:wrap} .top>div:first-child{flex:1 1 100%} .tbtns{margin-left:auto} .tab{padding:5px 10px} }
   /* ---- On-Going-Task tabs ---- */
   .ogwrap{max-width:900px;margin:0 auto}
+  #folderView.ogwrap{max-width:none}   /* Folder Link table uses the full width */
+  /* Folder Link: search, Type filter and headings stay put — only the rows scroll */
+  #folderView .tblwrap{overflow:auto}
+  #folderView .ftbl thead th{position:sticky;top:0;z-index:2}
+  #folderView .ftbl td{white-space:nowrap;word-break:normal}   /* every Folder Link cell on one line */
+  #folderView .ftbl tbody tr:last-child td{padding-bottom:64px}   /* room so the + button does not cover the last row */
   .ogwrap .stats{margin:0 0 14px;grid-template-columns:repeat(3,1fr) !important}
   .trow{display:flex;align-items:flex-start;gap:8px}
   .trow .t{flex:1}
@@ -1583,8 +1590,17 @@ function typeMatch(f) {
 }
 fillTypeFilter();
 $("fTypeFilter").addEventListener("change", renderFolders);
+// Make the Folder Link table fill the rest of the screen, so only its rows scroll
+function fitFolderTable() {
+  const w = document.querySelector("#folderView .tblwrap");
+  if (!w || $("folderView").hidden) return;
+  w.style.maxHeight = Math.max(200, window.innerHeight - w.getBoundingClientRect().top - 16) + "px";
+}
+window.addEventListener("resize", fitFolderTable);
+window.addEventListener("dtl:view", () => { if (view === "folders") { window.scrollTo(0, 0); setTimeout(fitFolderTable, 0); } });
 function renderFolders() {
   const body = $("fbody"); if (!body) return;
+  setTimeout(fitFolderTable, 0);
   if (!foldersLoaded) return;
   const q = $("search").value.trim().toLowerCase();
   const rows = folders
