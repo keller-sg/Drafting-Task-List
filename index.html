@@ -126,6 +126,8 @@
   #folderView .ftbl td{white-space:nowrap;word-break:normal}   /* every Folder Link cell on one line */
   #folderView .ftbl tbody tr:last-child td{padding-bottom:64px}   /* room so the + button does not cover the last row */
   .ogwrap .stats{margin:0 0 14px;grid-template-columns:repeat(3,1fr) !important}
+  body[data-view="ogt"] #search{display:none}   /* On-Going-Task tab: no search bar */
+  #ogtView .stats{margin:4px 0 16px;max-width:none}   /* counters line up with the task list below */
   .trow{display:flex;align-items:flex-start;gap:8px}
   .trow .t{flex:1}
   .move{display:flex;gap:4px;flex-shrink:0}
@@ -1372,7 +1374,7 @@ const picOf = t => livePic(t) ?? (t.pic || "");
 function render() {
   const list = $("ogList"); if (!list) return;
   if (!tasksLoaded) return;
-  const q = $("search").value.trim().toLowerCase();
+  const q = "";   /* no search bar on the On-Going-Task tab */
   list.replaceChildren();
   for (const s of STATUSES) {
     const all = tasks.filter(t => (t.status || "Pending") === s.key);
