@@ -95,6 +95,10 @@
   .tag{font-size:11px;border-radius:999px;padding:1px 7px;margin-left:6px;color:#0f172a;font-weight:600}
   .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
   #inbDlg{width:min(820px,96vw)}
+  .rpill{align-self:center;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700}
+  .rpill.cc{background:#78350f;color:#fde68a}
+  .rpill.to{background:#14532d;color:#bbf7d0}
+  .inbrow.isCc{opacity:.75}
   .inbrow{border-top:1px solid var(--line);padding:10px;font-size:13px}
   .inbrow b{font-size:14px}
   .inbrow small{color:var(--muted);display:block;margin-top:3px;word-break:break-word}
@@ -965,6 +969,15 @@ function watchInbox(on) {
     drawInbox();
   }, (err) => console.error("inbox", err));
 }
+// Your own email addresses — used to tell if an email was sent TO you or only CC to you
+const MY_EMAILS = ["azlan.amir@keller.com"];
+function recipRole(r) {
+  const to = String(r.emailTo || "").toLowerCase(), cc = String(r.emailCc || "").toLowerCase();
+  if (!to && !cc) return null;                                   // older items: no To/CC info from Power Automate
+  if (MY_EMAILS.some(m => to.includes(m))) return "to";
+  if (MY_EMAILS.some(m => cc.includes(m))) return "cc";
+  return null;
+}
 function drawInbox() {
   const c = $("inbCount"); c.textContent = inbox.length; c.hidden = !inbox.length;
   const box = $("inbList"); box.replaceChildren();
@@ -988,7 +1001,11 @@ function drawInbox() {
       if (!confirm("Remove this from the inbox?")) return;
       try { await deleteDoc(doc(db, "inbox", r.id)); } catch (err) { alertErr(err); }
     };
-    act.append(ok, no); row.append(act); box.append(row);
+    act.append(ok, no);
+    const role = recipRole(r);   // was I in To or only in CC?
+    if (role === "cc") { act.append(el("span", "rpill cc", "CC — not your task")); row.classList.add("isCc"); }
+    else if (role === "to") act.append(el("span", "rpill to", "TO you"));
+    row.append(act); box.append(row);
   }
 }
 $("inboxBtn").onclick = () => { drawInbox(); $("inbDlg").showModal(); };
