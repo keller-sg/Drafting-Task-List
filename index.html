@@ -433,7 +433,7 @@ const firebaseConfig = {
 };
 // ADMINS — can add / edit / delete. To add an admin: put their email here AND in firestore.rules (isAdmin).
 // Admins sign in with Google (Admin login) or with the Keller email link.
-const ADMINS = ["azlan5075@gmail.com", "azlan.amir@keller.com"];
+const ADMINS = ["azlan5075@gmail.com", "azlan.amir@keller.com", "ayethet.ngonephoo@keller.com"];
 const isAdminUser = u => !!u && u.emailVerified && ADMINS.includes(String(u.email || "").toLowerCase());
 
 const app = initializeApp(firebaseConfig);
@@ -1161,7 +1161,7 @@ import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signO
 const app = getApp();
 const db = getFirestore(app);
 const auth = getAuth(app);
-const ADMINS = ["azlan5075@gmail.com", "azlan.amir@keller.com"];
+const ADMINS = ["azlan5075@gmail.com", "azlan.amir@keller.com", "ayethet.ngonephoo@keller.com"];
 const isAdminUser = u => !!u && u.emailVerified && ADMINS.includes(String(u.email || "").toLowerCase());
 const isStaff = u => isAdminUser(u) || (!!u && u.emailVerified && /@keller\.com$/i.test(u.email || ""));
 const TASKS = "ogTasks", FOLDERS = "ogFolders";
