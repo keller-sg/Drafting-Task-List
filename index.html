@@ -116,7 +116,8 @@
   .tab.on{background:var(--accent);color:#0f172a;border-color:var(--accent);font-weight:600}
   body:not([data-view="dtl"]) .dtlonly{display:none !important}
   body[data-view="folders"],body[data-view="ogt"]{overflow:hidden;padding-bottom:0}
-  #ogList{overflow-y:auto;padding-bottom:70px}   /* On-Going-Task: counts stay put, only the list scrolls */
+  #ogList{overflow-y:auto;padding-bottom:70px}
+  body[data-view="ogt"] #search{display:none}   /* no search box on On-Going-Task */   /* On-Going-Task: counts stay put, only the list scrolls */
   @media (max-width:640px){ .top{flex-wrap:wrap} .top>div:first-child{flex:1 1 100%} .tbtns{margin-left:auto} .tab{padding:5px 10px} }
   /* ---- On-Going-Task tabs ---- */
   .ogwrap{max-width:900px;margin:0 auto}
@@ -731,6 +732,8 @@ function setView(v) {
   view = v;
   try { localStorage.setItem("dtl-view", v); } catch {}
   document.body.dataset.view = v;
+  // On-Going-Task has no search box: clear any text left from another tab so nothing is hidden
+  if (v === "ogt" && $("search").value) { $("search").value = ""; $("search").dispatchEvent(new Event("input")); }
   document.querySelectorAll(".tab").forEach(b => b.classList.toggle("on", b.dataset.view === v));
   $("dtlView").hidden = v !== "dtl";
   $("ogtView").hidden = v !== "ogt";
