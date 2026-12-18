@@ -275,11 +275,11 @@
     </div>
     <div class="row">
       <div><label>Requested Date Out</label><input id="f-requestedOut" type="date"></div>
-      <div><label>Agreed Date Out</label><input id="f-agreedOut" type="date"></div>
+      <div><label>Total Dwg</label><input id="f-totalDwg" maxlength="20"></div>
     </div>
     <div class="row">
-      <div><label>Total Dwg</label><input id="f-totalDwg" maxlength="20"></div>
       <div><label>Completion Date</label><input id="f-completionDate" type="date"></div>
+      <div></div>
     </div>
     <div class="row">
       <div><label>Status</label>
@@ -444,7 +444,7 @@ const tasksCol = collection(db, "tasks");
 // The report columns shown, in order (Estimate days + Start Date removed)
 const COLS = [
   ["project","Project Code"],["item","Item"],["department","Department"],["pic","PIC"],["drafter","Drafter"],["pm","PM"],
-  ["dateIn","Date In"],["requestedOut","Requested Date Out"],["agreedOut","Agreed Date Out"],["totalDwg","Total Dwg"],
+  ["dateIn","Date In"],["requestedOut","Requested Date Out"],["totalDwg","Total Dwg"],
   ["completionDate","Completion Date"],
   ["status","Status"],["type","New / Re-work"],["remark","Remark"]
 ];
@@ -480,7 +480,7 @@ function toISO(v) { const t = dval(v); if (t == null) return ""; const d = new D
   return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); }
 function fromISO(v) { if (!v) return "Unclear"; const [y,m,d] = v.split("-"); return d + "-" + MN[+m-1] + "-" + y; }
 function today() { const d = new Date(); d.setHours(0,0,0,0); return d.getTime(); }
-function dueOf(t) { return dval(t.agreedOut) ?? dval(t.requestedOut); }
+function dueOf(t) { return dval(t.requestedOut); }   // Agreed Date Out removed — due date = Requested Date Out
 
 // Status shown on screen follows today's date, so "Due Today" never goes stale
 function liveStatus(t) {
@@ -513,7 +513,7 @@ function renderChips() {
   $("drafterList").replaceChildren(...names.filter(n => n !== "Unassigned").map(n => { const o = el("option"); o.value = n; return o; }));
 }
 
-const HEAD = ["Project Code","Item","Department","PIC","Drafter","PM","Date In","Requested\nDate Out","Agreed Date\nOut",
+const HEAD = ["Project Code","Item","Department","PIC","Drafter","PM","Date In","Requested\nDate Out",
   "Total\nDwg","Completion\nDate","Status","New /\nRe-work","Remark"];
 const WIDE = { project: "w-proj", item: "w-item", remark: "w-rem", department: "w-name", pic: "w-name", pm: "w-name", drafter: "w-dr" };
 const CENTER = ["dateIn","requestedOut","agreedOut","totalDwg","estDays","startDate","completionDate","status","type"];
@@ -599,7 +599,7 @@ function render() {
         const v = k === "pm" ? pmOf(t) : t[k];
         td.textContent = blank(v) ? "Unclear" : String(v);
         if (blank(v)) td.style.color = "#64748b";
-        if (late && (k === (blank(t.agreedOut) ? "requestedOut" : "agreedOut"))) td.classList.add("late");
+        if (late && k === "requestedOut") td.classList.add("late");
         if (k === "drafter" && blank(t[k]) && !isDone(t.status)) td.classList.add("late");
       }
       tr.append(td);
@@ -1223,7 +1223,7 @@ function fromDtl(t) {
     pic: blankV(t.pic) ? "" : String(t.pic).trim(),
     pm: (() => { const f = folders.find(x => [String(x.job || "").trim(), String(x.code || "").trim()].filter(Boolean).join(" / ") === String(t.project || "").trim());
       return f && String(f.pm || "").trim() ? String(f.pm).trim() : (blankV(t.pm) ? "" : String(t.pm).trim()); })(),
-    due: isoOf(t.agreedOut) || isoOf(t.requestedOut)
+    due: isoOf(t.requestedOut)
   };
 }
 function startSync() {
