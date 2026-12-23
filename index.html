@@ -236,7 +236,7 @@
     <div class="stats">
       <div class="stat" style="border-color:var(--prog)"><b id="og-n-prog">0</b><span>In Progress</span></div>
       <div class="stat" style="border-color:#a78bfa"><b id="og-n-queue">0</b><span>In Queue</span></div>
-      <div class="stat" style="border-color:#f87171"><b id="og-n-pend">0</b><span>Pending</span></div>    </div>
+      <div class="stat" style="border-color:#f87171"><b id="og-n-pend">0</b><span>Waiting / On Hold</span></div>    </div>
     <div id="ogList"><div class="msg">Loading…</div></div>
   </div>
 
@@ -348,7 +348,7 @@
     </div>
     <div class="row">
       <div><label>Status</label>
-        <select id="og-status"><option>In Progress</option><option selected>In Queue</option><option>Pending</option><option>Done</option></select></div>
+        <select id="og-status"><option>In Progress</option><option selected>In Queue</option><option value="Pending">Waiting / On Hold</option><option>Done</option></select></div>
       <div><label>Priority</label>
         <select id="og-priority"><option>High</option><option selected>Medium</option><option>Low</option></select></div>
     </div>
@@ -1175,7 +1175,7 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const STATUSES = [
   { key: "In Progress", id: "prog",  color: "var(--prog)" },
   { key: "In Queue",    id: "queue", color: "#a78bfa" },
-  { key: "Pending",     id: "pend",  color: "#f87171" },
+  { key: "Pending",     id: "pend",  color: "#f87171", label: "Waiting / On Hold" },   // saved as "Pending", shown as "Waiting / On Hold"
   { key: "Done",        id: "done",  color: "var(--done)" }
 ];
 const PRI = { High: 0, Medium: 1, Low: 2 };
@@ -1384,7 +1384,7 @@ function render() {
     const counter = $("og-n-" + s.id); if (counter) counter.textContent = all.length;
     const items = sortTasks(all.filter(t => !q || [t.title, t.type, t.kind, t.assignee, picOf(t), ogPmOf(t), t.remarks].some(v => (v || "").toLowerCase().includes(q))));
     const sec = el("section"), h = el("h2"), dot = el("span", "dot"); dot.style.background = s.color;
-    h.append(dot, s.key + " ", el("span", "count", `(${items.length})`));
+    h.append(dot, (s.label || s.key) + " ", el("span", "count", `(${items.length})`));
     const body = el("div");
     if (!items.length) body.append(el("div", "empty", q ? "No match" : "No tasks"));
     items.forEach((t, i) => body.append(taskCard(t, s, i, items[i - 1], items[i + 1])));
@@ -1425,7 +1425,7 @@ function taskCard(t, s, i, prev, next) {
     const a = el("div", "actions");
     for (const st of STATUSES) {
       if (st.key === t.status) continue;
-      const b = el("button", "btn", "→ " + st.key); b.type = "button";
+      const b = el("button", "btn", "→ " + (st.label || st.key)); b.type = "button";
       b.onclick = () => saveChange(t.id, { status: st.key, order: Date.now() });
       a.append(b);
     }
