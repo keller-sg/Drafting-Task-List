@@ -300,10 +300,10 @@
 
 <dialog id="pickDlg">
   <h3 style="margin:0 0 4px">📥 Import</h3>
-  <div class="sub">Load a Drafting Task Report file, or paste a picture of a task table (e.g. a screenshot of the table in an email).</div>
+  <div class="sub">Load a Drafting Task Report file, or paste a picture: a task table, or a screenshot of an email (Outlook).</div>
   <div class="actions" style="margin-top:12px"><button type="button" class="btn" id="pickFile">📄 Choose report file (.html)</button></div>
   <div id="picZone" tabindex="0">🖼️ Click here, then paste a picture (<b>Ctrl+V</b>)<br>
-    <small>Table with headings like Project Code · Item · Department · PIC · PM · Date In · Requested Date Out · Remarks.
+    <small>Either a table with headings like Project Code · Item · PIC · PM · Date In · Requested Date Out, or an Outlook email showing Subject · From · To · Cc and the message.
     <a href="#" id="picPick">Or choose an image file</a></small></div>
   <input type="file" id="picFile" accept="image/*" hidden>
   <div class="note" id="picMsg"></div>
@@ -862,16 +862,71 @@ function normDate(v) {
   if (m) { const y = m[3].length === 2 ? "20" + m[3] : m[3]; return m[1].padStart(2, "0") + "-" + MN[+m[2] - 1] + "-" + y; }
   return t;
 }
+// ---------- Read an Outlook email screenshot (text from OCR) → one Inbox item ----------
+const MONTHS_FULL = { january:0,february:1,march:2,april:3,may:4,june:5,july:6,august:7,september:8,october:9,november:10,december:11 };
+function dmy(d, m, y) { return String(d).padStart(2, "0") + "-" + MN[m] + "-" + y; }
+function matchFolderLabel(text) {   // find the 📁 Folder Link project named in the subject
+  const t = String(text || "").toLowerCase();
+  let best = null, bestLen = 0;
+  for (const f of (window.ogFolderList || [])) {
+    for (const key of [f.job, f.code]) {
+      const k = String(key || "").trim().toLowerCase();
+      if (k.length >= 3 && t.includes(k) && k.length > bestLen) { best = f; bestLen = k.length; }
+    }
+  }
+  return best ? projLabel(best) : null;
+}
+function parseEmailText(text) {
+  const UI = /^(summarize|reply|reply all|forward|\W+)$/i;
+  const lines = String(text || "").split(/\r?\n/).map(l => l.replace(/\s+/g, " ").trim())
+    .map(l => l.replace(/\b(Summarize|Reply All|Reply|Forward)\b/g, "").replace(/\s+/g, " ").trim())
+    .map(l => l.replace(/^\|\s/, "I ").replace(/\s\|\s/g, " I "))   // OCR often reads a capital "I" as "|"
+    .filter(l => l && !UI.test(l));
+  const toIdx = lines.findIndex(l => /^To[\s:]/i.test(l));
+  if (toIdx < 1) return null;
+  const strip = s => s.replace(/^[^A-Za-z0-9(]+/, "").replace(/[^A-Za-z0-9)\]]+$/, "").trim();
+  const sender = strip(lines[toIdx - 1]);
+  const subject = toIdx >= 2 ? strip(lines[toIdx - 2]) : "";
+  if (!sender) return null;
+  const toLine = lines[toIdx].replace(/^To[\s:]+/i, "").trim();
+  const ccLine = (lines.find((l, i) => i > toIdx && i <= toIdx + 3 && /^Cc[\s:]/i.test(l)) || "").replace(/^Cc[\s:]+/i, "").trim();
+  const all = lines.join("\n");
+  // date the email was sent, e.g. 24/12/2026
+  let dateIn = "", receivedAt = new Date().toISOString(), m;
+  if ((m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(all))) { dateIn = dmy(+m[1], +m[2] - 1, m[3]); receivedAt = new Date(+m[3], +m[2] - 1, +m[1]).toISOString(); }
+  // Outlook follow-up flag "Due by Thursday, 24 December 2026"
+  let requestedOut = "";
+  if ((m = /Due by\s+\w*,?\s*(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/i.exec(all)) && MONTHS_FULL[m[2].toLowerCase()] !== undefined)
+    requestedOut = dmy(+m[1], MONTHS_FULL[m[2].toLowerCase()], m[3]);
+  // message body: from the greeting to the sign-off
+  let s = lines.findIndex((l, i) => i > toIdx && /^(dear|hi|hello|good (morning|afternoon|day)|hai)\b/i.test(l));
+  if (s < 0) s = lines.findIndex((l, i) => i > toIdx + 1 && !/^(Cc|Follow up|.*\.pdf|.*\.dwg|\d+(\.\d+)? ?(KB|MB))/i.test(l) && !/\d{1,2}\/\d{1,2}\/\d{4}/.test(l));
+  let e = lines.findIndex((l, i) => i > s && /^(regards|best regards|thanks|thank you|br|cheers)\b/i.test(l));
+  if (e < 0) e = lines.length;
+  const body = s >= 0 ? lines.slice(s + (/^(dear|hi|hello|good|hai)\b/i.test(lines[s]) ? 1 : 0), e) : [];
+  const subjClean = subject.replace(/^((re|fw|fwd)\s*:\s*)+/i, "").trim();
+  const parts = subjClean.split(/\s+[-–]\s+/);
+  const project = matchFolderLabel(subject) || parts[0] || subjClean;
+  const item = body[0] || parts.slice(1).join(" - ") || subjClean;
+  const remark = [parts.length > 1 ? "Subject: " + subjClean : "", ...body.slice(1)].filter(Boolean).join("\n");
+  const reworkish = /update|revis|amend|mark-?up|comment|re-?work/i.test(all);
+  return {
+    project, item, pic: sender, dateIn, requestedOut, remark,
+    type: reworkish ? "Re-work" : "",
+    emailSubject: subject, emailFrom: sender, emailTo: toLine, emailCc: ccLine, receivedAt
+  };
+}
 async function importPicture(blob) {
   picMsg("🔎 Reading the picture… (first time takes a few seconds)");
   try {
     await loadTesseract();
     const worker = await Tesseract.createWorker("eng"), pic = await prepTableImage(blob);
     // Read twice with two layout modes ("sparse text" and "auto") and keep the one that filled more cells
-    let res = null, best = -1;
+    let res = null, best = -1, fullText = "";
     for (const psm of ["11", "3"]) {
       await worker.setParameters({ tessedit_pageseg_mode: psm });
       const { data } = await worker.recognize(pic, {}, { blocks: true });
+      if (psm === "3") fullText = data.text || "";
       const words = [];
       for (const b of data.blocks || []) for (const p of b.paragraphs) for (const l of p.lines) for (const wd of l.words)
         words.push({ t: wd.text, c: wd.confidence, x0: wd.bbox.x0, y0: wd.bbox.y0, x1: wd.bbox.x1, y1: wd.bbox.y1 });
@@ -880,7 +935,15 @@ async function importPicture(blob) {
       if (score > best) { best = score; res = r; }
     }
     await worker.terminate();
-    if (res.error) return picMsg(res.error + " Try a clearer screenshot that includes the heading row.", "bad");
+    if (res.error) {
+      // Not a task table → try reading it as an Outlook email screenshot
+      const em = parseEmailText(fullText);
+      if (!em) return picMsg("Could not read this picture as a task table or an email. For a table, include the heading row; for an email, include the subject, From, To and Cc lines.", "bad");
+      await setDoc(doc(collection(db, "inbox")), { ...em, status: "pending" });
+      picMsg(`✅ Read the email "${em.emailSubject}" — opening 📨 Inbox. Please check it (pictures can be misread), then ✔ Approve.`, "ok");
+      setTimeout(() => { $("pickDlg").close(); drawInbox(); $("inbDlg").showModal(); }, 900);
+      return;
+    }
     const now = new Date().toISOString(), b = writeBatch(db);
     for (const r of res.rows) {
       const t = {};
@@ -992,11 +1055,13 @@ function watchInbox(on) {
 }
 // Your own email addresses — used to tell if an email was sent TO you or only CC to you
 const MY_EMAILS = ["azlan.amir@keller.com"];
+const MY_NAMES = ["azlan"];   // email screenshots show names in To/Cc instead of addresses
 function recipRole(r) {
   const to = String(r.emailTo || "").toLowerCase(), cc = String(r.emailCc || "").toLowerCase();
   if (!to && !cc) return null;                                   // older items: no To/CC info from Power Automate
-  if (MY_EMAILS.some(m => to.includes(m))) return "to";
-  if (MY_EMAILS.some(m => cc.includes(m))) return "cc";
+  const me = s => MY_EMAILS.some(m => s.includes(m)) || MY_NAMES.some(n => s.includes(n));
+  if (me(to)) return "to";
+  if (me(cc)) return "cc";
   return null;
 }
 function drawInbox() {
