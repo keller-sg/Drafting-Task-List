@@ -213,7 +213,7 @@
       <div class="sub" id="updated">Connecting…</div>
     </div>
     <div class="tbtns">
-      <button class="btn admin" id="inboxBtn" title="Tasks read from your email by Power Automate">📨 Inbox<span class="nbadge" id="inbCount" hidden></span></button>
+      <button class="btn admin" id="inboxBtn" title="Opens the Drafting Requests list (filled from your email by Power Automate)">📨 Inbox (List) ↗<span class="nbadge" id="inbCount" hidden></span></button>
       <button class="btn admin dtlonly" id="importBtn" title="Import a report file, or paste a picture of a task table">📥 Import</button>
       <button class="btn dtlonly" id="exportBtn" title="Download as Excel">⬇ Excel</button>
       <button class="btn" id="authBtn">Admin login</button>
@@ -1029,7 +1029,7 @@ function drawInbox() {
     row.append(act); box.append(row);
   }
 }
-$("inboxBtn").onclick = () => { drawInbox(); $("inbDlg").showModal(); };
+$("inboxBtn").onclick = () => { window.open("https://kellercloudapc-my.sharepoint.com/:l:/g/personal/azlan_amir_keller_com/JADG7bq2YVRNR4_3xUlCtMLTAXv84RbD0lpzarmHaYBwXVs?e=VBC2Xz", "_blank"); };
 $("inbClose").onclick = () => $("inbDlg").close();
 
 // ---------- Export to Excel (same columns as the table) ----------
